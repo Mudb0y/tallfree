@@ -141,6 +141,12 @@ static const uint32_t vt_base[] = {
 #define DJ_PTN_LEVEL    (*(volatile int32_t *)0x82E00A50u)
 #define EXPORT_PAGE     (*(volatile uint32_t *)0x80CFD4E4u)
 #define PADOPS_PAGE     (*(volatile uint32_t *)0x80CFD490u)
+/* SKIP BACK's page, 91: its factory, FUN_800660A8, keeps it at 0x80CFD51C,
+   and FUN_80173FB8 makes its waveform at +0x1A6C. The waveform as
+   FUN_8014B7D0 draws it: the S marker at +0x408 and the E marker at
+   +0x414, in samples, placed at the start and end of what was caught as
+   the page opens. */
+#define SKIPBACK_PAGE   (*(volatile uint32_t *)0x80CFD51Cu)
 #define PAT_STORE       0x82DFFC88u
 #define SEQ_STATE       (*(volatile uint32_t *)0x80591F60u)
 #define STEP_COUNT      (*(volatile int32_t *)0x802E7430u)
@@ -208,6 +214,7 @@ extern volatile uint32_t sim_scroll_owner, sim_efx_owner;
 #define FX_NAME(i)      sim_fxnames[i]
 #define EXPORT_PAGE     sim_export_page
 #define PADOPS_PAGE     sim_padops_page
+#define SKIPBACK_PAGE   0u
 void sim_draw_icon(void);
 void sim_draw_row(void);
 void sim_draw_tabs(void);
@@ -1024,6 +1031,7 @@ static int keep_for_menu(int type, int code, int step)
 #define PAGE_MICROSCOPE 80
 #define PAGE_REMAIN 49
 #define PAGE_LOOPER 52                      /* SKIP BACK's key once the looper is on */
+#define PAGE_SKIPBACK 91
 #define PAGE_RENAME 74
 #define PAGE_PROJECT 59
 /* Chromatic mode, SHIFT and pad 4: a grid of sixteen semitone offsets, -8
@@ -4183,6 +4191,39 @@ static void looper_screen(struct item **order)
     last_fixed = 0;
 }
 
+/* How long SKIP BACK caught, said as its page opens: "8.4 seconds", as he
+   chose on 14 December 2026; the screen shows it only as a waveform. The
+   markers are counted at 48 kHz, which the log line checks. The waveform
+   may be filled a moment after the page is built, so it is asked again
+   until it has something. */
+static int skip_said;
+
+static void skipback_say(void)
+{
+    uint32_t p, w;
+    int32_t s, e, tenths;
+    char t[32];
+
+    if (page_now != PAGE_SKIPBACK) {
+        skip_said = 0;
+        return;
+    }
+    if (skip_said || (p = SKIPBACK_PAGE) == 0
+        || (w = *(volatile uint32_t *)(p + 0x1A6Cu)) == 0)
+        return;
+    s = *(volatile int32_t *)(w + 0x408u);
+    e = *(volatile int32_t *)(w + 0x414u);
+    if (e <= s)
+        return;
+    skip_said = 1;
+    log_line("%lu skip back S %ld E %ld, per pixel %ld, view %ld\n",
+             (unsigned long)device_ticks(), (long)s, (long)e,
+             (long)*(volatile int32_t *)(w + 0x4D8u), (long)*(volatile int32_t *)(w + 0x4E4u));
+    tenths = ((e - s) * 10 + 24000) / 48000;
+    snprintf(t, sizeof t, "%ld.%ld seconds", (long)(tenths / 10), (long)(tenths % 10));
+    say3(t, NULL, NULL);
+}
+
 static void new_screen(struct item **order)
 {
     int n, i, k, focus, popups, effect = 0, top = 0;
@@ -5473,6 +5514,8 @@ int screen_poll(char *phrases, size_t cap, int *count)
     }
     /* The name editor's name and cursor, after its title and OK. */
     rename_say();
+    /* How much SKIP BACK caught, once, as its page opens. */
+    skipback_say();
     /* The watched values: as CUE mode opens, after its title, "cue mix
        centre"; and wherever a knob has left one, it alone. DJ mode's are
        said above, first. */
