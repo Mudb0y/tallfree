@@ -2138,6 +2138,63 @@ def busselect():
     write('busselect', d, ['top screen', 'BUS 2 | Bypass', 'BUS 1 | Bypass', 'BUS 3 and 4 OFF',
                            'BUS 2 | Bypass', 'BUS 3 and 4 ON'])
 
+# The looper, page 52, as LOG-looper drew it on 1 December 2026: SKIP BACK's
+# key once the looper is on. Its knob columns, MEAS, AUTO TRIG and BPM, are
+# drawn by the knobs' own code; LEVEL and FDBK sit beside their values in the
+# big font, the one VALUE turns on white; the state is in the box at the
+# bottom. Arriving said only "127", VALUE's turns bare numbers, REC "LEVEL rec
+# wait", and SHIFT's page "5". Now arriving says the lot, the value VALUE
+# comes to with its name, REC the state alone, and SHIFT's page each of its
+# own with its name.
+def looper():
+    K, KV, KL = '=801709AB:', '=80170A15:', '=801709EF:'
+    BIG, STATE = '=800EE779:', '=80176233:'
+    d = main_screen(0, 0, 'A-3', big='9 0 ')
+    d += ['2000 KEY DOWN 19', '2000 PAGE 52', '2000 s0 CLEAR',
+          '2000 s0 5 45 _=8008177D:SHIFT:OTHER',
+          '2000 s1 BOX 12 52 118 57 =80175F3D', f'2000 s1 54 59 _{STATE}empty',
+          f'2000 s1 13 3 _{K}MEAS', f'2000 s1 7 33 _{KL}16s max', f'2000 s1 9 18 _{KV}Free',
+          f'2000 s1 47 3 _{K}AUTO TRIG', f'2000 s1 58 18 _{KV}ON',
+          f'2000 s1 99 3 _{K}BPM', f'2000 s1 99 33 _{KL}BPM', f'2000 s1 93 18 _{KV}90.0',
+          '2000 s1 58 45 _=8016E1CB:LEVEL', f'2000 s1 79 45 !{BIG}127',
+          '2000 s1 93 45 _=8016E2FD:FDBK', f'2000 s1 111 45 _{BIG}100%',
+          '2090 KEY UP 19']
+    d += ['4000 KNOB 0 -1', f'4000 s1 79 45 !{BIG}126']
+    d += ['5000 KEY DOWN 31', f'5000 s1 79 45 _{BIG}126', f'5000 s1 111 45 !{BIG}100%',
+          '5150 KEY UP 31']
+    d += ['6000 KNOB 0 -1', f'6000 s1 115 45 !{BIG}99%']
+    d += ['7000 KEY DOWN 1b', f'7000 s1 15 33 _{KL}6.8s', f'7000 s1 48 59 _{STATE}rec wait',
+          '7150 KEY UP 1b']
+    d += ['9000 KEY DOWN 2a', f'9000 s1 16 3 _{K}BUS', f'9000 s1 1 18 _{KV}LOOPER',
+          f'9000 s1 51 3 _{K}ROUTING', f'9000 s1 56 18 _{KV}Mix',
+          '9000 s1 93 45 _=8016E281:METRO', f'9000 s1 123 45 !{BIG}5']
+    # Letting go of SHIFT draws the page back, which says nothing; VALUE
+    # then turns FDBK, already named.
+    d += ['10000 KEY UP 2a', f'10000 s1 13 3 _{K}MEAS', f'10000 s1 9 18 _{KV}Free',
+          f'10000 s1 47 3 _{K}AUTO TRIG', f'10000 s1 58 18 _{KV}ON',
+          '10000 s1 93 45 _=8016E2FD:FDBK', f'10000 s1 115 45 !{BIG}99%']
+    d += ['11000 KNOB 0 -1', f'11000 s1 115 45 !{BIG}98%']
+    d += ['12000 VALUE']
+    write('looper', d, ['top screen',
+                        'looper | empty | measures Free 6.8s max | AUTO TRIG ON | BPM 90.0 | '
+                        'LEVEL 127 | feedback 100%',
+                        '126', 'feedback 100%', '99%', '6.8s | rec wait',
+                        'BUS LOOPER | ROUTING Mix | metronome 5', '98%'])
+
+# SKIP BACK, as LOG-looper drew it: its message, then the page's key legends
+# along the bottom. Back SAMPLE was read after SKIP BACK as if it said
+# something; it is a key's legend, as ENC:ZOOM beside it is.
+def skipback():
+    d = main_screen(0, 0, 'A-1', big='9 0 ')
+    d += ['2000 KEY DOWN 19', '2000 s2 18 20 ~=8001F4BD:SKIP BACK', '2000 s2 18 40 ~=8001F6B5: ',
+          '2030 s1 8 2 _=80174025:C1:START', '2030 s1 95 2 _=80174047:C3:END',
+          '2030 s0 46 2 _=801741C7:C2:OFF', '2030 s0 58 53 _=8017425D:Back SAMPLE',
+          '2030 s0 76 53 _=801742B5:M:[S]', '2030 s0 103 53 !=8017432D:MENU',
+          '2030 s0 4 53 !=80173E51:ENC:ZOOM(0x)', '2030 s0 53 2 _=801741C7:C2:OFF',
+          '2030 s2 BOX 14 44 114 50 =8006B489',
+          '2190 KEY UP 19', '2190 PAGE 91', '4000 VALUE']
+    write('skipback', d, ['top screen', 'SKIP BACK'])
+
 menu()
 params()
 popup()
@@ -2215,3 +2272,5 @@ undocount()
 favorite()
 fxtabs()
 busselect()
+looper()
+skipback()

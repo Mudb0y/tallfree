@@ -353,6 +353,19 @@ enum { ROLE_NONE, ROLE_TITLE, ROLE_TOAST, ROLE_PAD, ROLE_MAIN, ROLE_IGNORE, ROLE
 #define MICRO_TIMING    0x8015F007u
 #define MICRO_PITCH     0x8015F09Bu
 #define MICRO_VELOCITY  0x8015F0BDu
+/* The looper, page 52, as LOG-looper drew it on 1 December 2026: its state
+   in the box at the bottom, empty, rec wait, rec, Play; LEVEL and FDBK, or
+   METRO while SHIFT is held, each beside its value in the big font, the one
+   VALUE turns on white; and above them columns drawn by the knobs' own code,
+   FUN_801709xx, MEAS, AUTO TRIG and BPM, or BUS and ROUTING with SHIFT, each
+   name over its value, with a line under some, 16s max under MEAS. Arriving
+   said only the 127 on white; the state was read as LEVEL's. */
+#define LOOPER_STATE    0x80176233u
+#define LOOPER_LEVEL    0x8016E1CBu
+#define LOOPER_FDBK     0x8016E2FDu
+#define LOOPER_METRO    0x8016E281u
+#define COL_VALUE       0x80170A15u
+#define COL_LINE        0x801709EFu
 #define TRREC_PATTERN   0x8016C6C5u            /* TR-REC's Ptn:G1 */
 #define BIG_TEXT        0x800EE779u            /* the big font's drawer, for
                                                   every screen */
@@ -480,6 +493,8 @@ static const struct { uint32_t site; uint8_t role; } sites[] = {
                                                GRID 16, on white */
     { 0x80145629u, ROLE_UNLIT },            /* the pad settings' tempo mode, MANU */
     { 0x800F769Fu, ROLE_HINT },             /* and VALUE under BPM SET, the knob for it */
+    { 0x8017425Du, ROLE_HINT },             /* SKIP BACK's Back SAMPLE, a key's legend:
+                                               LOG-looper heard it after SKIP BACK */
     { 0x80088BFBu, ROLE_HINT },             /* and INPUT FX, what VALUE opens from
                                                RECORD SETTING in sample mode */
     /* INPUT FX Setting's own: its heading, EFX Type:, and its parameters'
@@ -1008,6 +1023,7 @@ static int keep_for_menu(int type, int code, int step)
 #define PAGE_REC_INPUT 63                   /* sample mode's RECORD SETTING */
 #define PAGE_MICROSCOPE 80
 #define PAGE_REMAIN 49
+#define PAGE_LOOPER 52                      /* SKIP BACK's key once the looper is on */
 #define PAGE_RENAME 74
 #define PAGE_PROJECT 59
 /* Chromatic mode, SHIFT and pad 4: a grid of sixteen semitone offsets, -8
@@ -2811,6 +2827,13 @@ static const char *full_text(const struct item *it)
        for it, and this one was chosen on 5 October 2026. */
     if (it->site == SCROLL_LIST && strcmp(it->text, "..") == 0)
         return "parent folder";
+    /* The looper's longest loop. Roland's screen says 16s max, but Tallfree
+       took half the looper's buffer for its engine: image 32 leaves 13.65 s
+       a channel, 6.8 s of stereo, which REC itself shows. He chose on 14
+       December 2026 to hear the real figure. A new image that changes the
+       buffer changes this. */
+    if (it->site == COL_LINE && strcmp(it->text, "16s max") == 0)
+        return "6.8s max";
     if (n < 3 || it->text[n - 1] != '.' || it->text[n - 2] != '.')
         return it->text;
     n -= 2;
@@ -2855,7 +2878,8 @@ static int in_batch(const char *text)
    manual never spells out, Ring Mod, Sim, TS type, stays as Roland writes
    it. The engine's own dictionary stays off, since SD is not South Dakota.
    Bn, the pattern screen's DELETE BANK, and Ptn, TR-REC's, he added on 29
-   September. */
+   September. FDBK, the looper's feedback, came in with the looper's reading
+   on 14 December. */
 static const struct { const char *from, *to; } spelt_phrases[] = {
     { "PC Rx", "program change receive" },
     { "MANU-F", "manual-F" },
@@ -2884,7 +2908,7 @@ static const struct { const char *from, *to; } spelt_words[] = {
     { "FLUT", "flutter" }, { "Mst", "master" }, { "Phn", "phones" }, { "Rx", "receive" },
     { "SBF", "sideband filter" }, { "msec", "milliseconds" }, { "Hz", "hertz" },
     { "kHz", "kilohertz" }, { "dB", "decibels" }, { "SEMI", "semitones" }, { "Ptn", "pattern" },
-    { "Bn", "bank" },
+    { "Bn", "bank" }, { "FDBK", "feedback" },
 };
 /* Before a number: C1 for the CTRL 1 knob in a key's legend, CH1, DECK1. */
 static const struct { const char *from, *to; } spelt_numbered[] = {
@@ -3403,6 +3427,8 @@ static const struct item *column_label(const struct item *v, int reach, int head
    timing VALUE moves has no name on the screen. */
 static const struct { uint32_t site; const char *label; } fixed_labels[] = {
     { MICRO_TIMING, "" }, { MICRO_PITCH, "" }, { MICRO_VELOCITY, "VELO" },
+    /* The looper's state, which LEVEL above it named: "LEVEL rec wait". */
+    { LOOPER_STATE, "" },
 };
 static uint32_t last_fixed;
 
@@ -4038,6 +4064,125 @@ static void say_tab(void)
     }
 }
 
+/* The looper's two values in the big font, named by LEVEL, FDBK or METRO
+   beside them. */
+/* Found here and not by row_label, which wants a label on another
+   background: FDBK names 100% on black as well as on white. */
+static const struct item *looper_name(const struct item *v)
+{
+    const struct item *best = NULL;
+    int i;
+
+    for (i = 0; i < ITEMS; i++) {
+        const struct item *o = &items[i];
+        if (!live(o) || o->surf != v->surf || o->x >= v->x || o->y - v->y > 2
+            || v->y - o->y > 2
+            || (o->site != LOOPER_LEVEL && o->site != LOOPER_FDBK && o->site != LOOPER_METRO))
+            continue;
+        if (best == NULL || o->x > best->x)
+            best = o;
+    }
+    return best;
+}
+
+static int looper_big(const struct item *it)
+{
+    return it->site == BIG_TEXT && looper_name(it) != NULL;
+}
+
+/* What a looper screen says. Roland draws the whole page every frame, so
+   what was drawn since the last batch is all of it: LOG002 heard empty, BPM
+   and LEVEL again each time SHIFT was held. Arriving, everything; after
+   that, only what is new, as SHIFT's own columns are. */
+static int looper_all;
+
+static int looper_news(const struct item *it)
+{
+    return looper_all || it->fresh || it->changed == 1;
+}
+
+/* The line under a column's value, 16s max or 2.7s under MEAS; BPM's
+   only repeats its name. */
+static const struct item *looper_line(const struct item *v, const struct item *l)
+{
+    char a[ITEM_TEXT], b[ITEM_TEXT];
+    int i;
+
+    for (i = 0; i < ITEMS; i++) {
+        const struct item *o = &items[i];
+        /* New with it: SHIFT's page leaves MEAS's 6.8s under its LOOPER. */
+        if (!live(o) || !looper_news(o) || o->surf != v->surf || o->site != COL_LINE || o->y <= v->y
+            || o->y - v->y > 20 || !horizontally_near(v, o))
+            continue;
+        if (l != NULL && clean(a, sizeof a, o->text) > 0 && clean(b, sizeof b, l->text) > 0
+            && strcmp(a, b) == 0)
+            return NULL;
+        return o;
+    }
+    return NULL;
+}
+
+static int want_looper(const struct item *it)
+{
+    return looper_news(it) && (it->site == COL_VALUE || looper_big(it));
+}
+
+/* Arriving at the looper says its name, its state, and every column and
+   value with its name: "looper, empty, measures Free 6.8s max, AUTO TRIG
+   ON, BPM 90.0, LEVEL 127, feedback 100%". Holding SHIFT says only what its
+   page puts there: "BUS LOOPER, ROUTING Mix, metronome 5". Letting go of
+   SHIFT, which draws the page back, says nothing: he knows where he is. The
+   value on white is taken as named, so VALUE turning it says the number
+   alone. */
+static int looper_shifted;
+
+static void looper_screen(struct item **order)
+{
+    const struct item *lit = NULL;
+    int n, i, shift = 0;
+
+    for (i = 0; i < ITEMS; i++) {
+        const struct item *it = &items[i];
+        if (!live(it))
+            continue;
+        if (it->site == LOOPER_METRO)
+            shift = 1;
+        if (looper_big(it) && is_lit(it))
+            lit = looper_name(it);
+    }
+    looper_all = page_arrived;
+    if (!page_arrived && !shift && looper_shifted) {
+        looper_shifted = 0;
+        for (i = 0; i < ITEMS; i++)
+            if (live(&items[i]))
+                items[i].changed = 0;
+        last_label = lit;
+        last_fixed = 0;
+        return;
+    }
+    looper_shifted = shift;
+    if (page_arrived)
+        say3("looper", NULL, NULL);
+    for (i = 0; i < ITEMS; i++)
+        if (live(&items[i]) && items[i].site == LOOPER_STATE && looper_news(&items[i]))
+            say(&items[i]);
+    n = in_order(order, ITEMS, want_looper);
+    for (i = 0; i < n; i++) {
+        const struct item *v = order[i], *l, *u = NULL;
+        if (v->site == COL_VALUE) {
+            l = label_of(v);
+            u = looper_line(v, l);
+        } else {
+            l = looper_name(v);
+        }
+        say3(l != NULL ? l->text : NULL, full_text(v), u != NULL ? full_text(u) : NULL);
+        order[i]->changed = 0;
+    }
+    looper_all = 0;
+    last_label = lit;
+    last_fixed = 0;
+}
+
 static void new_screen(struct item **order)
 {
     int n, i, k, focus, popups, effect = 0, top = 0;
@@ -4066,6 +4211,10 @@ static void new_screen(struct item **order)
             return;
         }
         say_rows(order);
+        return;
+    }
+    if (page_now == PAGE_LOOPER) {
+        looper_screen(order);
         return;
     }
     /* A new effect on INPUT FX Setting changes its parameters' names all
@@ -4602,9 +4751,14 @@ static void same_screen(struct item **order)
             it->changed = 0;
             continue;
         }
+        /* The looper's LEVEL, FDBK or METRO, with its name when VALUE comes
+           to it, alone as VALUE turns it: LOG-looper heard bare numbers. */
+        if (page_now == PAGE_LOOPER && looper_big(it)) {
+            if (say_value(it))
+                it->changed = 0;
         /* A value turned on the selected row says the value alone, a
            colour's with its name. */
-        if (it->changed == 1 && (l = row_label(it)) != NULL && l->row_sel) {
+        } else if (it->changed == 1 && (l = row_label(it)) != NULL && l->row_sel) {
             if (say3(full_text(it), NULL, NULL))
                 it->changed = 0;
         } else if (say_focus(it)) {
