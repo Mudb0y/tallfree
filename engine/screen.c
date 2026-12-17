@@ -2835,13 +2835,6 @@ static const char *full_text(const struct item *it)
        for it, and this one was chosen on 5 October 2026. */
     if (it->site == SCROLL_LIST && strcmp(it->text, "..") == 0)
         return "parent folder";
-    /* The looper's longest loop. Roland's screen says 16s max, but Tallfree
-       took half the looper's buffer for its engine: image 32 leaves 13.65 s
-       a channel, 6.8 s of stereo, which REC itself shows. He chose on 14
-       December 2026 to hear the real figure. A new image that changes the
-       buffer changes this. */
-    if (it->site == COL_LINE && strcmp(it->text, "16s max") == 0)
-        return "6.8s max";
     if (n < 3 || it->text[n - 1] != '.' || it->text[n - 2] != '.')
         return it->text;
     n -= 2;
@@ -4118,7 +4111,7 @@ static const struct item *looper_line(const struct item *v, const struct item *l
 
     for (i = 0; i < ITEMS; i++) {
         const struct item *o = &items[i];
-        /* New with it: SHIFT's page leaves MEAS's 6.8s under its LOOPER. */
+        /* New with it: SHIFT's page leaves MEAS's 16.3s under its LOOPER. */
         if (!live(o) || !looper_news(o) || o->surf != v->surf || o->site != COL_LINE || o->y <= v->y
             || o->y - v->y > 20 || !horizontally_near(v, o))
             continue;
@@ -4136,7 +4129,7 @@ static int want_looper(const struct item *it)
 }
 
 /* Arriving at the looper says its name, its state, and every column and
-   value with its name: "looper, empty, measures Free 6.8s max, AUTO TRIG
+   value with its name: "looper, empty, measures Free 16s max, AUTO TRIG
    ON, BPM 90.0, LEVEL 127, feedback 100%". Holding SHIFT says only what its
    page puts there: "BUS LOOPER, ROUTING Mix, metronome 5". Letting go of
    SHIFT, which draws the page back, says nothing: he knows where he is. The

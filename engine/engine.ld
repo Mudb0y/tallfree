@@ -12,12 +12,13 @@ SECTIONS
   . = ENGINE_BASE;
   __image_start = .;
 
-  /* What the loader checks before it jumps: magic "EVV1", the image's
+  /* What the loader checks before it jumps: magic "EVV4", the image's
      length, the entry point, and a CRC that mkimage.py fills in. */
   .header : {
-    /* "EVV2": linked at image 30's 0x83AC0000. Image 29 engines, "EVV1",
-       were linked 1 MB higher and must never be run here. */
-    LONG(0x32565645)
+    /* "EVV4": linked at image 34's 0x83E40000. Every other image's engines
+       were linked lower, where the looper's sound is now, and must never be
+       run here: "EVV1" image 29's, "EVV2" 30 to 32's, "EVV3" 33's. */
+    LONG(0x34565645)
     LONG(__image_end - __image_start)
     LONG(engine_start | 1)
     LONG(0)
@@ -76,13 +77,13 @@ SECTIONS
      rather than the unit, which QEMU's 16 MB would otherwise hide; on the
      instrument the heap is everything up to the stack, and must be at least
      this much. */
-  HEAP_FLOOR = 1280K;
+  HEAP_FLOOR = 128K;
   __heap_start = ALIGN(8);
   __stack_top = ENGINE_BASE + ENGINE_SIZE;
   __heap_end = DEFINED(HEAP_FLOOR_ONLY) ? __heap_start + HEAP_FLOOR : __stack_top - STACK_SIZE;
 
   ASSERT(__heap_end >= __heap_start + HEAP_FLOOR && __heap_end <= __stack_top - STACK_SIZE,
-         "engine image leaves under 1280 KB of heap, what QEMU tests it with")
+         "engine image leaves under 128 KB of heap, what QEMU tests it with")
 
   /DISCARD/ : { *(.ARM.attributes) *(.comment) }
 }

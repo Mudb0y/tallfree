@@ -1,4 +1,4 @@
-/* Starts the OpenEVV engine when the instrument boots.
+/* Starts the speech engine when the instrument boots.
 
    The image points the main screen's status-line draw, the vtable word at
    0x80226E98, at boot_hook here in flash. The first time the main screen
@@ -26,12 +26,12 @@
    came from, and why the card's copy was refused if it was, go to the engine
    as its arguments instead, for its own log. */
 
-/* The region images 30 and 31 give the engine. Its engines carry "EVV2"; an
-   image 29 engine, "EVV1", linked 1 MB higher, is refused, not run at the
-   wrong address. */
-#define ENGINE_BASE 0x83AC0000u
-#define ENGINE_MAX  0x00530000u
-#define MAGIC       0x32565645u              /* "EVV2" */
+/* The region image 34 gives the engine. Its engines carry "EVV4"; engines for
+   any image before it, "EVV1" to "EVV3", are refused, not run at the wrong
+   address. */
+#define ENGINE_BASE 0x83E40000u
+#define ENGINE_MAX  0x001B0000u
+#define MAGIC       0x34565645u              /* "EVV4" */
 
 typedef int (*open_fn) (const char *path, int mode);
 typedef int (*read_fn) (int h, void *buf, int len);

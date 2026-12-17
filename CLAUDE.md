@@ -16,7 +16,7 @@ byte the image changes and why.
 
 ## Status, 19 November 2026
 
-**It is a working screen reader.** Image 32 starts the engine at boot, from the
+**It is a working screen reader.** Image 34 starts the engine at boot, from the
 card or the eMMC, and it reads the screen as a screen reader should: on
 entering a screen its title and the focused item, then only what changes;
 settings rows with their values, tabs, dialogs on their own and, as they
@@ -199,26 +199,29 @@ function two slots over. `ghidra/regions/itcm_code.bin` starts at runtime 0x400.
 ## How the engine runs
 
 **The engine, as it runs now.** eSpeak NG and the screen reader are one image,
-`engine/build/TALLFREE.BIN`, linked to run at 0x83AC0000, header "EVV2", a
-name from when the voice was OpenEVV. Images 30 to 32 point the main
+`engine/build/TALLFREE.BIN`, linked to run at 0x83E40000, header "EVV4", a
+name from when the voice was OpenEVV. Images 30 to 34 point the main
 screen's status-line draw, vtable word 0x80226E98, at `image/boot.c` in
 flash; on its first call that puts the word back and loads the engine from
 the card, else the eMMC, checking its header and CRC, or plays a clip saying
-there is no engine; it refuses image 29's "EVV1" engines, linked 1 MB
-higher. Since image 31 the boot loader writes nothing to the card and passes
-the engine where it found it instead; image 32's looks in `A:/TALLFREE/`,
-where 31's looked in `A:/EVV/`. The room comes from the looper and skip-back
-buffer, cut from 7.25 MB to 2.5 MB (13.65 s a channel). `engine/` builds it:
+there is no engine. Image 34's refuses every earlier image's engines, "EVV1"
+to "EVV3", which were linked lower; images before it refuse "EVV4", so the two
+are always released together. Since image 31 the boot loader writes nothing to
+the card and passes the engine where it found it instead; since image 32 it
+looks in `A:/TALLFREE/`. The room is the top 1.25 MB of the 7.25 MB buffer the
+looper and skip-back share: the looper still has 16.4 s, skip-back its 27.3,
+and SBS Long 32.8 of 39.6. (Images 30 to 32 left that buffer 2.5 MB.) `engine/` builds it:
 eSpeak NG is the submodule `engine/espeak-ng`, pinned to the commit the
 engine was tested against (`git submodule update --init`) and never edited.
 Its data, cut to English, is in `engine/espeak/data`, built into the image and
-read through `romfs.c` as files. `say.c` is the only file that talks to it;
+read through `romfs.c` as files; `borrow.h` has eSpeak use them where they
+lie, rather than copy them to the heap. `say.c` is the only file that talks to it;
 `quick.c` takes speech past eSpeak's 450 words a minute. `level.c`
 is a compressor and limiter after it; eSpeak is asked for a fifth of its
 volume, since near full scale it ducks itself and croaks. `make check` runs the
 engine under QEMU's Cortex-M7 against the same code built for this computer. QEMU starts the
 engine on junk memory, because the instrument does, and gives it no more
-heap than the instrument is sure of, 1280 KB, which the device link asserts;
+heap than the instrument is sure of, 128 KB, which the device link asserts;
 the harnesses stream their output rather than store it there.
 
 **The engine is resident from boot.** It says "ready", speaks any script

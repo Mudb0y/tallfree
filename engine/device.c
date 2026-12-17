@@ -470,7 +470,7 @@ void target_probe_slots(void)
 /* Each set for 1.5 s, then the RMS of both halves of each receive word under
    each, in 16-bit units, to A:/TALLFREE/RXPROBE.TXT. The report is on the
    heap, which the probe has to itself: the engine's static memory is held
-   to what leaves the speech its 1280 KB. */
+   to what leaves the speech its heap. */
 #define RXP_TEXT 4096u
 
 void target_probe_rx(void)
@@ -551,7 +551,7 @@ static int read_header(const char *path, struct image_header *h)
         return 0;
     n = F_READ(f, h, (int)sizeof *h);
     F_CLOSE(f);
-    return n == (int)sizeof *h && h->magic == 0x32565645u;
+    return n == (int)sizeof *h && h->magic == 0x34565645u;      /* "EVV4" */
 }
 
 static int same_image(const struct image_header *a, const struct image_header *b)

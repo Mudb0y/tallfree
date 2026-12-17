@@ -3,6 +3,7 @@
    ones linked into the image. */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "romfs.h"
 
@@ -129,4 +130,35 @@ long rom_stat(const char *path)
         if (strncmp(rom_files[i].name, name, n) == 0 && rom_files[i].name[n] == '/')
             return -2;
     return -1;
+}
+
+/* mkrom.py lays the files out in the table's order. */
+static int in_image(const void *p)
+{
+    const struct rom_file *last = &rom_files[rom_files_count - 1];
+
+    return (const unsigned char *)p >= rom_files[0].data
+        && (const unsigned char *)p < last->data + last->size;
+}
+
+void *rom_borrow(size_t size)
+{
+    int i;
+
+    for (i = 0; i < OPEN; i++)
+        if (open_files[i].file != NULL && open_files[i].at == 0
+            && open_files[i].file->size == (long)size)
+            return (void *)open_files[i].file->data;
+    return malloc(size);
+}
+
+size_t rom_fread(void *to, size_t size, size_t n, FILE *f)
+{
+    return in_image(to) ? n : fread(to, size, n, f);
+}
+
+void rom_free(void *p)
+{
+    if (!in_image(p))
+        free(p);
 }

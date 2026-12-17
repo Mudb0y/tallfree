@@ -1,16 +1,19 @@
-# Image 32: Roland's APP1 but for room for the engine, whose compiled rules
-# need 1 MB more than image 29 gave it, and the engine started at boot by a
-# boot loader that writes nothing to the card and finds the engine at
-# A:/TALLFREE/TALLFREE.BIN (image 31's looked in A:/EVV/).
+# Image 34: Roland's APP1 but for room for the engine, and the engine started
+# at boot by a boot loader that writes nothing to the card and finds the
+# engine at A:/TALLFREE/TALLFREE.BIN.
 #
-# The looper and skip-back buffer loses its top 4.75 MB: its end moves from
-# 0x83F7A424 to 0x83ABA424. Every user computes its planes and lengths from
-# (end - start) at run time, so moving the end in the seven places it is
-# written shrinks everything consistently. With the 480 KB above it that
-# nothing claims, the engine gets 0x83AC0000 to 0x83FF0000.
+# The looper and skip-back buffer loses its top 1.25 MB: its end moves from
+# 0x83F7A424 to 0x83E3A424, which leaves 6 MB. Every user computes its planes
+# and lengths from (end - start) at run time, so moving the end in the seven
+# places it is written shrinks everything consistently. With the 470 KB above
+# it that nothing claims, the engine gets 0x83E40000 to 0x83FF0000. Images 30
+# to 32 left the buffer 2.5 MB, for an engine four times the size.
 #
-# Skip-back's normal capacity also changes from 5/7.25 of the buffer to all
-# of it, by turning the 7.25 in both setup routines into 5.0.
+# The looper takes an eighth of the buffer for each of its four planes' samples:
+# 16.4 s, over the 16 Roland gives. Skip-back's normal capacity is 5/7.25 of
+# the buffer in Roland's; turning the 7.25 in both setup routines into 6.0
+# keeps it 5 MB, 27.3 s, exactly as it was. SBS Long, which takes the whole
+# buffer, is 32.8 s where Roland's is 39.6.
 #
 # The main screen's status-line draw, vtable word 0x80226E98, points at the
 # boot loader in flash, boot.c, which puts the word back on its first call
@@ -54,7 +57,7 @@ def movt_set(h1, h2, imm):
     h2 = (h2 & ~0x70FF) | (((imm >> 8) & 7) << 12) | (imm & 0xFF)
     return h1, h2
 
-OLD_END_HI, NEW_END_HI = 0x83F7, 0x83AB
+OLD_END_HI, NEW_END_HI = 0x83F7, 0x83E3
 END_SITES = [0x8001C116, 0x8001C1B8, 0x800459CE, 0x800704A2, 0x800710DA, 0x80142692, 0x80142832]
 for a in END_SITES:
     h1, h2 = struct.unpack_from('<HH', d, f(a))
@@ -63,13 +66,13 @@ for a in END_SITES:
     h1, h2 = movt_set(h1, h2, NEW_END_HI)
     struct.pack_into('<HH', d, f(a), h1, h2)
     j = insn(a)
-    assert j.mnemonic == 'movt' and j.op_str == i.op_str.replace('#0x83f7', '#0x83ab'), (hex(a), j.op_str)
+    assert j.mnemonic == 'movt' and j.op_str == i.op_str.replace('#0x83f7', '#0x83e3'), (hex(a), j.op_str)
     print('0x%08x  %s %s  ->  %s %s' % (a, i.mnemonic, i.op_str, j.mnemonic, j.op_str))
-print('looper and skip-back buffer: end 0x83F7A424 -> 0x83ABA424, 7.25 MB -> 2.5 MB, 13.65 s a channel')
+print('looper and skip-back buffer: end 0x83F7A424 -> 0x83E3A424, 7.25 MB -> 6 MB')
 
 # The 7.25 in each skip-back setup routine. vmov.f32 immediate keeps its
 # eight-bit float in imm4H (bits 16-19) and imm4L (bits 0-3): 7.25 is 0x1D
-# and 5.0 is 0x14.
+# and 6.0 is 0x18.
 for start in (0x80142678, 0x80142818):
     found = 0
     for i in md.disasm(bytes(d[f(start):f(start) + 0x60]), start):
@@ -77,14 +80,14 @@ for start in (0x80142678, 0x80142818):
             h1, h2 = struct.unpack_from('<HH', d, f(i.address))
             assert (h1 & 0xF) == 0x1 and (h2 & 0xF) == 0xD
             h1 = (h1 & ~0xF) | 0x1
-            h2 = (h2 & ~0xF) | 0x4
+            h2 = (h2 & ~0xF) | 0x8
             struct.pack_into('<HH', d, f(i.address), h1, h2)
             j = insn(i.address)
-            assert j.op_str.endswith('#5.000000e+00'), j.op_str
+            assert j.op_str.endswith('#6.000000e+00'), j.op_str
             print('0x%08x  %s %s  ->  %s %s' % (i.address, i.mnemonic, i.op_str, j.mnemonic, j.op_str))
             found += 1
     assert found == 1, 'expected one vmov #7.25 in the routine at 0x%08x' % start
-print('skip-back normal capacity: 5/7.25 of the buffer -> all of it')
+print('skip-back normal capacity: 5/7.25 of the buffer -> 5/6, still 27.3 s')
 
 # The boot hook: one vtable word, checked first.
 STATUS_WORD, STATUS_DRAW, BOOT_ENTRY = 0x80226E98, 0x8014A019, 0x60308001

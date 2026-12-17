@@ -98,8 +98,10 @@ Two more things work with SHIFT and EXIT from any screen:
 
 The firmware is Roland's SP-404MKII System Program Ver.5.52 with 13 bytes
 changed and a small boot loader added. To make room for the speech engine,
-**the looper and skip-back buffer is cut in half, from 27.3 to 13.65 seconds
-per channel.** Nothing else changes.
+the buffer the looper and skip-back share is cut from 7.25 MB to 6. The looper
+still gives its full 16 seconds, and skip-back's usual setting is exactly as
+long as Roland's. **Only SBS Long is shorter, about 33 seconds instead of
+40.** Nothing else changes.
 
 ## Installing
 

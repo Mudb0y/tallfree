@@ -21,7 +21,7 @@ ARCH    := -mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16
 CFLAGS  := $(ARCH) -O2 -std=gnu99 -Wall -Wno-attributes -fsigned-char -ffp-contract=off \
            -ffunction-sections -fdata-sections
 LDFLAGS := $(ARCH) -nostartfiles --specs=nano.specs -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
-           -Wl,-Map=$(BUILD)/$*.map
+           -Wl,-Map=$(@:.elf=.map)
 
 # eSpeak NG's own source files, less the compilers of its data, threads,
 # sound cards and MBROLA. The
@@ -61,6 +61,10 @@ $(BUILD)/arm/%.o: %.c espeak/include/config.h espeak/include/dirent.h $(ESPEAK)/
 $(BUILD)/host/%.o: %.c espeak/include/config.h espeak/include/dirent.h $(ESPEAK)/src/libespeak-ng/speech.c
 	@mkdir -p $(@D)
 	$(HOSTCC) $(ES_FLAGS) $(ES_INC) -c $< -o $@
+
+# These load eSpeak's data, and are given it where it lies; see borrow.h.
+$(addprefix $(BUILD)/arm/, synthdata.o dictionary.o translate.o): ES_FLAGS += -include espeak/include/borrow.h
+$(addprefix $(BUILD)/arm/, synthdata.o dictionary.o translate.o): espeak/include/borrow.h
 
 # One run writes both: the second only waits for the first.
 $(BUILD)/rom.c: espeak/mkrom.py espeak/voices.txt espeak/accents.txt espeak/levels.txt $(shell find espeak/data -not -name '* *')

@@ -2179,7 +2179,7 @@ def looper():
     d += ['5000 KEY DOWN 31', f'5000 s1 79 45 _{BIG}126', f'5000 s1 111 45 !{BIG}100%',
           '5150 KEY UP 31']
     d += ['6000 KNOB 0 -1', f'6000 s1 115 45 !{BIG}99%']
-    d += ['7000 KEY DOWN 1b', f'7000 s1 15 33 _{KL}6.8s', f'7000 s1 48 59 _{STATE}rec wait',
+    d += ['7000 KEY DOWN 1b', f'7000 s1 15 33 _{KL}16.3s', f'7000 s1 48 59 _{STATE}rec wait',
           '7150 KEY UP 1b']
     d += ['9000 KEY DOWN 2a', f'9000 s1 16 3 _{K}BUS', f'9000 s1 1 18 _{KV}LOOPER',
           f'9000 s1 51 3 _{K}ROUTING', f'9000 s1 56 18 _{KV}Mix',
@@ -2192,9 +2192,9 @@ def looper():
     d += ['11000 KNOB 0 -1', f'11000 s1 115 45 !{BIG}98%']
     d += ['12000 VALUE']
     write('looper', d, ['top screen',
-                        'looper | empty | measures Free 6.8s max | AUTO TRIG ON | BPM 90.0 | '
+                        'looper | empty | measures Free 16s max | AUTO TRIG ON | BPM 90.0 | '
                         'LEVEL 127 | feedback 100%',
-                        '126', 'feedback 100%', '99%', '6.8s | rec wait',
+                        '126', 'feedback 100%', '99%', '16.3s | rec wait',
                         'BUS LOOPER | ROUTING Mix | metronome 5', '98%'])
 
 # SKIP BACK, as LOG-looper drew it: its message, then the page's key legends
