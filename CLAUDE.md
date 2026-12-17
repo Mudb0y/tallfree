@@ -213,7 +213,9 @@ eSpeak NG is the submodule `engine/espeak-ng`, pinned to the commit the
 engine was tested against (`git submodule update --init`) and never edited.
 Its data, cut to English, is in `engine/espeak/data`, built into the image and
 read through `romfs.c` as files. `say.c` is the only file that talks to it;
-`quick.c` takes speech past eSpeak's 450 words a minute. `make check` runs the
+`quick.c` takes speech past eSpeak's 450 words a minute. `level.c`
+is a compressor and limiter after it; eSpeak is asked for a fifth of its
+volume, since near full scale it ducks itself and croaks. `make check` runs the
 engine under QEMU's Cortex-M7 against the same code built for this computer. QEMU starts the
 engine on junk memory, because the instrument does, and gives it no more
 heap than the instrument is sure of, 1280 KB, which the device link asserts;

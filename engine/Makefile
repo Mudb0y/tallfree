@@ -18,8 +18,8 @@ HOSTCC  ?= $(firstword $(wildcard /usr/bin/cc) cc)
 BUILD   := build
 
 ARCH    := -mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16
-CFLAGS  := $(ARCH) -O2 -std=gnu99 -Wall -Wno-attributes -fsigned-char -ffunction-sections \
-           -fdata-sections
+CFLAGS  := $(ARCH) -O2 -std=gnu99 -Wall -Wno-attributes -fsigned-char -ffp-contract=off \
+           -ffunction-sections -fdata-sections
 LDFLAGS := $(ARCH) -nostartfiles --specs=nano.specs -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
            -Wl,-Map=$(BUILD)/$*.map
 
@@ -43,8 +43,8 @@ ES_HOST := $(patsubst %.c,$(BUILD)/host/%.o,$(notdir $(ES_SRC)))
 vpath %.c $(sort $(dir $(ES_SRC)))
 
 ROM     := $(BUILD)/rom.S $(BUILD)/rom.c
-COMMON  := sys.c romfs.c start.c say.c quick.c $(ROM) $(BUILD)/lists.c
-HEADERS := say.h quick.h romfs.h device.h qemu.ld device.ld engine.ld
+COMMON  := sys.c romfs.c start.c say.c quick.c level.c $(ROM) $(BUILD)/lists.c
+HEADERS := say.h quick.h level.h romfs.h device.h qemu.ld device.ld engine.ld
 LIBS    := $(ES_OBJ) -lm -lc -lgcc
 
 .PHONY: qemu device check levels sim sims clean
@@ -87,9 +87,9 @@ $(BUILD)/TALLFREE.BIN: $(BUILD)/device.elf mkimage.py
 	python3 mkimage.py $< $@
 
 # The same speaker built for this computer, reading the data as files.
-$(BUILD)/desktop: say.c say.h quick.c quick.h romfs.h qemu.c desktop.c $(BUILD)/lists.c $(ES_HOST)
-	$(HOSTCC) -O2 -std=gnu99 -Wall $(INC) -DSPEECH_DATA='"$(CURDIR)/espeak/data"' \
-	  say.c quick.c qemu.c desktop.c $(BUILD)/lists.c $(ES_HOST) -lm -o $@
+$(BUILD)/desktop: say.c say.h quick.c quick.h level.c level.h romfs.h qemu.c desktop.c $(BUILD)/lists.c $(ES_HOST)
+	$(HOSTCC) -O2 -std=gnu99 -Wall -ffp-contract=off $(INC) -DSPEECH_DATA='"$(CURDIR)/espeak/data"' \
+	  say.c quick.c level.c qemu.c desktop.c $(BUILD)/lists.c $(ES_HOST) -lm -o $@
 
 check: $(BUILD)/qemu.elf $(BUILD)/desktop
 	python3 check.py $(BUILD)/qemu.elf $(BUILD)/desktop

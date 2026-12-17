@@ -13,6 +13,7 @@
 #include <string.h>
 #include <espeak-ng/espeak_ng.h>
 #include <espeak-ng/speak_lib.h>
+#include "level.h"
 #include "quick.h"
 #include "romfs.h"
 #include "say.h"
@@ -22,27 +23,25 @@
 #endif
 
 #define FRAME_MAX 4096
+/* What eSpeak is asked for, of 100. Past full scale it ducks itself, all at
+   once, for a cycle, which croaks; its loudest voices need this much room, and
+   level.c puts the loudness back. */
+#define ROOM      20
 #define FASTEST   450                        /* eSpeak's own limit */
 
 static int frame = 512;
 static char text[4096];
-static int waiting, stopping;
+static int waiting, stopping, level;
 static int squeeze = 100;                    /* what quick.c adds, percent */
 
 /* As asked for, and as eSpeak last had them. */
 static struct how { int speed, pitch, voice, accent; } want = { 50, 50, 0, 0 },
     have = { -1, -1, -1, -1 };
 
-/* The last step for every sample: the voice's own level, then the target, in
-   the target's size. */
-static void hand_over(short *s, int n)
+/* eSpeak, then quick.c if it is to go faster, then level.c, then the target,
+   in the target's size. */
+static void to_target(short *s, int n)
 {
-    int level = say_voices[have.voice].level, i;
-
-    for (i = 0; i < n; i++) {
-        int v = s[i] * level / 100;
-        s[i] = (short)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-    }
     while (n > 0 && !stopping) {
         int k = n < frame ? n : frame;
 
@@ -52,6 +51,12 @@ static void hand_over(short *s, int n)
     }
 }
 
+static void to_level(short *s, int n)
+{
+    if (!stopping)
+        level_push(s, n, to_target);
+}
+
 /* eSpeak's buffer; answering 1 ends the phrase. */
 static int on_samples(short *wav, int n, espeak_EVENT *events)
 {
@@ -59,9 +64,9 @@ static int on_samples(short *wav, int n, espeak_EVENT *events)
     if (wav == NULL || stopping)
         return stopping;
     if (squeeze > 100)
-        quick_push(wav, n, hand_over);
+        quick_push(wav, n, to_level);
     else
-        hand_over(wav, n);
+        to_level(wav, n);
     return stopping;
 }
 
@@ -110,6 +115,8 @@ static void take_settings(void)
         squeeze = words > FASTEST ? words * 100 / FASTEST : 100;
         espeak_ng_SetParameter(espeakRATE, words > FASTEST ? FASTEST : words, 0);
     }
+    if (have.speed < 0)
+        espeak_ng_SetParameter(espeakVOLUME, ROOM, 0);
     if (want.pitch != have.pitch)
         espeak_ng_SetParameter(espeakPITCH, want.pitch, 0);
     have = want;
@@ -156,11 +163,14 @@ int speech_busy(void)
         waiting = 0;
         take_settings();
         quick_start(squeeze);
+        level_start(level > 0 ? level : say_voices[have.voice].level);
         if (espeak_ng_Synthesize(text, strlen(text) + 1, 0, POS_CHARACTER, 0,
                                  espeakCHARS_UTF8, NULL, NULL) != ENS_OK && !stopping)
             printf("engine: text refused\n");
-        if (!stopping)
-            quick_end(hand_over);
+        if (!stopping) {
+            quick_end(to_level);
+            level_end(to_target);
+        }
     }
     return 0;
 }
@@ -179,6 +189,7 @@ void speech_speed(int speed)   { want.speed = within(speed, 250); }
 void speech_pitch(int pitch)   { want.pitch = within(pitch, 100); }
 void speech_voice(int which)   { want.voice = within(which, say_voices_count - 1); }
 void speech_accent(int which)  { want.accent = within(which, say_accents_count - 1); }
+void speech_level(int percent) { level = percent; }
 
 void speech_close(void)
 {

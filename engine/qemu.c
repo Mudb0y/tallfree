@@ -68,6 +68,7 @@ int target_main(void)
         static const struct { const char *name; void (*set)(int); } knobs[] = {
             { "#speed ", speech_speed }, { "#pitch ", speech_pitch },
             { "#voice ", speech_voice }, { "#accent ", speech_accent },
+            { "#level ", speech_level },
         };
         size_t i;
 

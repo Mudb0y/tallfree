@@ -17,6 +17,7 @@ void speech_speed(int speed);                /* 0 to 250 */
 void speech_pitch(int pitch);                /* 0 to 100 */
 void speech_voice(int which);                /* into say_voices */
 void speech_accent(int which);               /* into say_accents */
+void speech_level(int percent);              /* over the voice's own, for levels.py */
 
 /* The menu's lists, written by espeak/mkrom.py: the file, kept in
    TALLFREE.CFG, the name said, and for a voice how much louder or quieter it
