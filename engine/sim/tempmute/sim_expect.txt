@@ -1,0 +1,5 @@
+top screen
+Speech off
+Speech settings | Speed 50
+Settings saved
+@has sim_TALLFREE.CFG reading 1

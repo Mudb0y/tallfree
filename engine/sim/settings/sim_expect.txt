@@ -6,3 +6,4 @@ Pitch 65
 75
 Pitch
 Settings saved | top screen
+@has sim_TALLFREE.CFG pitch 75

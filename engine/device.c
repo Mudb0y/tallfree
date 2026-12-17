@@ -187,26 +187,22 @@ static volatile uint32_t g_gain = 64;
    with words 2 to 7, so speech there was sampled; word 12, mono on both
    outputs, and words 14 and 15, a pair, reach the main outputs and are never
    sent back (the receive probe). Word 12 is the metronome's, and the click's
-   Output Assign silences it; no setting touched 14 and 15. */
-static uint8_t g_out[2] = { 14, 15 };
-static volatile uint32_t g_nout = 2;
+   Output Assign silences it; no setting touched 14 and 15. Words 8 and 9,
+   a pair, reach the headphones but not the main outputs (the slot probe,
+   recorded from PHONES), so speech there is heard on headphones only. */
+/* Change both channels in one store. The audio interrupt can run while
+   the speech menu is switching between the two pairs. */
+static volatile uint32_t g_out = 14;
 
 void target_output(int word)
 {
-    if (word == 12) {
-        g_out[0] = 12;
-        g_nout = 1;
-    } else if (word == 0) {
-        g_out[0] = 0;
-        g_out[1] = 1;
-        g_nout = 2;
-    } else {
-        g_out[0] = 14;
-        g_out[1] = 15;
-        g_nout = 2;
-    }
-    printf("speech into line 3 word%s %u%s\n", g_nout > 1 ? "s" : "", g_out[0],
-           g_nout > 1 ? (g_out[1] == 1 ? " and 1" : " and 15") : "");
+    if (word != 0 && word != 8 && word != 12)
+        word = 14;
+    g_out = (uint32_t)word;
+    if (word != 12)
+        printf("speech into line 3 words %d and %d\n", word, word + 1);
+    else
+        printf("speech into line 3 word 12\n");
 }
 
 void target_volume(uint32_t percent)
@@ -310,7 +306,7 @@ static void our_isr(void)
        afterwards always reads zero and every interrupt looks like another
        channel's. */
     uint32_t mine = (EDMA_INT >> 3) & 1u;
-    uint32_t f, s, rd, frac, wr;
+    uint32_t f, s, rd, frac, wr, out, nout;
     volatile int32_t *q;
 
     orig_isr();
@@ -337,6 +333,8 @@ static void our_isr(void)
        chosen, and clamped to the 20-bit field, so a loud mix saturates
        instead of wrapping round. */
     q = (volatile int32_t *)*(volatile uint32_t *)(0x400E9000u + 3u * 32u);
+    out = g_out;
+    nout = out == 12 ? 1 : 2;
     frac = ring_frac;
     for (f = 0; f < SAMPLES && rd < wr; f++) {
         int32_t a = ring[rd % RING];
@@ -344,13 +342,13 @@ static void our_isr(void)
         int32_t v = a + (((c - a) * (int32_t)frac) >> 16);
 
         v = (v * (int32_t)g_gain) >> 5;
-        for (s = 0; s < g_nout; s++) {
-            int32_t m = q[f * SLOTS + g_out[s]] + v;
+        for (s = 0; s < nout; s++) {
+            int32_t m = q[f * SLOTS + out + s] + v;
             if (m > 524287)
                 m = 524287;
             else if (m < -524288)
                 m = -524288;
-            q[f * SLOTS + g_out[s]] = m;
+            q[f * SLOTS + out + s] = m;
         }
         frac += STEP;
         rd += frac >> 16;
