@@ -1,0 +1,5 @@
+top screen
+REMAIN
+BANK B BUS 1
+BANK B DRY
+external SOURCE BUS 1

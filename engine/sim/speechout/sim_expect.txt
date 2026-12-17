@@ -1,0 +1,13 @@
+top screen
+Speech settings | Speed 50
+Pitch 50
+Voice Default
+Accent American
+Volume 50
+Speech to mains plus headphones
+mains plus headphones
+headphones
+Speech to
+Settings saved | top screen
+@outputs 8
+@has sim_TALLFREE.CFG output 1

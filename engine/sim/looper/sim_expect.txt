@@ -1,0 +1,8 @@
+top screen
+looper | empty | measures Free 16s max | AUTO TRIG ON | BPM 90.0 | LEVEL 127 | feedback 100%
+126
+feedback 100%
+99%
+16.3s | rec wait
+BUS LOOPER | ROUTING Mix | metronome 5
+98%

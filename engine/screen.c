@@ -184,6 +184,7 @@ extern volatile uint32_t sim_padstore[], sim_patstore[], sim_seq_state;
 extern volatile int32_t sim_step_count, sim_step_slots, sim_step_last;
 extern volatile uint16_t sim_step_bits[];
 extern volatile int32_t sim_padnow, sim_extbus;
+extern volatile uint32_t sim_rename_page, sim_skipback_page;
 extern volatile int16_t sim_fxtype[5], sim_fxon[5], sim_cuemix;
 extern volatile int32_t sim_djch1, sim_djch2, sim_djfade, sim_djc3fade;
 extern volatile int32_t sim_djptn, sim_djptnlvl;
@@ -200,7 +201,7 @@ extern volatile uint32_t sim_scroll_owner, sim_efx_owner;
 #define STEP_LAST       sim_step_last
 #define STEP_BITS       ((uint32_t)(uintptr_t)sim_step_bits)
 #define PAD_NOW         sim_padnow
-#define RENAME_PAGE     0u
+#define RENAME_PAGE     sim_rename_page
 #define EXT_BUS         sim_extbus
 #define FX_TYPE(n)      sim_fxtype[n]
 #define FX_ON(n)        sim_fxon[n]
@@ -214,7 +215,7 @@ extern volatile uint32_t sim_scroll_owner, sim_efx_owner;
 #define FX_NAME(i)      sim_fxnames[i]
 #define EXPORT_PAGE     sim_export_page
 #define PADOPS_PAGE     sim_padops_page
-#define SKIPBACK_PAGE   0u
+#define SKIPBACK_PAGE   sim_skipback_page
 void sim_draw_icon(void);
 void sim_draw_row(void);
 void sim_draw_tabs(void);
@@ -1051,13 +1052,13 @@ static int keep_for_menu(int type, int code, int step)
 #define PAGE_BANK_VOLUME 2                  /* SHIFT and a bank key: BANK A VOLUME */
 /* DJ mode's fields for each channel, CH1 left, CH2 right of x 64, drawn by
    the text widget FUN_80156A60, on no background: the BPM and SYNC's S
-   in the top row, S at x 39 and 108, the speed in the second, 100.0% or
+   in the top row, S near x 39 and 86, the speed in the second, 100.0% or
    +1%, the time left in the third, -00:03, and a dash or --:-- for a
    channel with no sample. Pad 10 and pad 12 put the S on and off, as
    LOG010 shows. Below them the channel's state, PLAY, PAUSE, STOP and
    REVERS, from their own sites. The time changes as a sample plays and is
    said only when the whole screen is asked for; the state is said when it
-   changes, as he chose on 19 November 2026. */
+   changes. */
 #define DJ_FIELD        0x80156ABDu
 #define DJ_STATE_PLAY   0x80161619u
 #define DJ_STATE_PAUSE  0x8016141Du
@@ -1443,8 +1444,8 @@ static int dj_sync_off;
 /* Whether the whole screen is being read, asked for: DJ mode's running
    time and state are said then and only then. */
 static int reading_all;
-/* A channel bending: pad 1 or 5 for CH1, 3 or 7 for CH2, as he mapped
-   them on 19 November 2026. The BPM is not drawn while the pad is held,
+/* A channel bending: pad 1 or 5 for CH1, 3 or 7 for CH2.
+   The BPM is not drawn while the pad is held,
    and once it is let go glides back to where it was, a step every second
    or so, each one drawn: LOG012 heard eighteen of them. A channel bending
    says nothing of its BPM or speed until the BPM is back to what it was
@@ -1551,7 +1552,7 @@ static uint8_t remain_swapped;
 /* A bank key's watch, or EXT SOURCE's: EXT SOURCE writes a pad's record
    too, B 3's on the unit, which is not news. */
 static uint8_t bus_ext;
-static void remain_keep(void);
+static void remain_keep(struct item **order);
 static char chain_removed[ITEM_TEXT];
 /* The pattern's state, STOP-PTN C1 or PLAY-PTN C1, is said as soon as it
    settles: one pad draws STOP and then PLAY a frame later. */
@@ -1572,6 +1573,7 @@ static int played_just_before(uint32_t then, int seen, uint32_t now)
 /* The page showing, by the last page built; the one built before it; and
    the one showing when the last batch was said. */
 static int page_now = 84, page_prev = 84, batch_page = 84;
+static int skip_waiting;
 
 /* What a DJ mode field is, by where it sits. */
 enum { DJF_NONE, DJF_BPM, DJF_SYNC, DJF_SPEED, DJF_TIME, DJF_STATE, DJF_BUS, DJF_NAME };
@@ -2139,7 +2141,7 @@ static void close_dialog(uint32_t tick)
     dialog_closed = 1;
 }
 
-static int take(const struct draw *d)
+static int take(const struct draw *d, struct item **order)
 {
     struct item *it;
     int was_lit, now_lit, text_changed, framed, counts = 0, efx_moved = 0;
@@ -2240,7 +2242,7 @@ static int take(const struct draw *d)
             remain_swapped = 0;
             if (page_now == PAGE_REMAIN && !remain_spoke && !remain_padded
                 && d->tick - remain_at < REMAIN_HOLD)
-                remain_keep();
+                remain_keep(order);
         }
         if (d->x == 5) {
             last_press = d->tick;
@@ -2339,6 +2341,12 @@ static int take(const struct draw *d)
             if (!again)
                 page_prev = page_now;
             page_now = (int)d->mark;
+            if (!again) {
+                skip_waiting = page_now == PAGE_SKIPBACK;
+                memset(w_moved, 0, sizeof w_moved);
+                memset(dj_bending, 0, sizeof dj_bending);
+                dj_sync_off = 0;
+            }
             page_pending = 1;
             page_seq = draw_seq;
             efx_showing = 0;
@@ -2548,7 +2556,8 @@ static int take(const struct draw *d)
             it->own = 1;
         /* A first change is said at once. One that follows another within
            STEADY neither interrupts nor is said until the item has held still
-           for the knob wait, STEADY itself for text changing on its own: a meter or a clock that never stops is not heard at all,
+           for the knob wait, STEADY itself for text changing on its own:
+           a meter or a clock that never stops is not heard at all,
            and an effect being played is heard where it stops. A value just
            turned or changed by a key is said at every step, as the focus is,
            the pop-ups a key brings among them, COUNT-IN 2MEAS, COUNT-IN WAIT.
@@ -2700,17 +2709,12 @@ static const char *const effect_names[] = {
     "Gt Amp Sim", "Bypass",
 };
 
-/* A name cut short ("Crush..") as its full name ("Crusher"): the one also on
-   the screen, as the title over the effects grid, else the one effect whose
-   name it begins, since a grid page showing none selected has no title.
-   "DJFX .." begins two and stays as it is. */
 /* A pad colour, 1 to 127, as its pad lights it. FUN_800C06F0 makes the
    light from the number: no table, a turn of the colour wheel at full
    strength, number 1 blue and on through cyan, green, yellow, red and
    magenta back to blue at 127. The hue in the usual sense, red at 0, is
    240 less that turn, named in 24 steps of 15 degrees, about five numbers
-   a name, so that someone who cannot see the pad knows what it will be;
-   chosen on 17 November 2026. 0 is Default and 128 White, which
+   a name. 0 is Default and 128 White, which
    the screen names itself. */
 static const char *colour_name(int n)
 {
@@ -2727,7 +2731,7 @@ static const char *colour_name(int n)
 }
 
 /* A colour's number, on a line whose name is a colour's, BUS1 Color,
-   PAD-3, the sample's Color, with the colour it makes: "12 sky blue". */
+   PAD-3, the sample's Color, with the colour it makes: "12 azure". */
 static const char *with_colour(const struct item *it)
 {
     static char said[2][ITEM_TEXT + 16];
@@ -2737,9 +2741,9 @@ static const char *with_colour(const struct item *it)
 
     while (*t == ' ')
         t++;
-    for (; t[digits] >= '0' && t[digits] <= '9'; digits++)
+    for (; digits < 3 && t[digits] >= '0' && t[digits] <= '9'; digits++)
         n = n * 10 + (t[digits] - '0');
-    if (digits == 0 || digits > 3 || (t[digits] != 0 && t[digits] != ' ') || n < 1 || n > 127)
+    if (n < 1 || n > 127 || !blank(t + digits))
         return NULL;
     for (i = 0; i < ITEMS; i++) {
         const struct item *o = &items[i];
@@ -2812,6 +2816,10 @@ static const char *dj_text(const struct item *it)
     return t;
 }
 
+/* A name cut short ("Crush..") as its full name ("Crusher"): the one also on
+   the screen, as the title over the effects grid, else the one effect whose
+   name it begins, since a grid page showing none selected has no title.
+   "DJFX .." begins two and stays as it is. */
 static const char *full_text(const struct item *it)
 {
     size_t n = strlen(it->text), k;
@@ -3812,9 +3820,8 @@ static char remain_said[24 * WIDE];
 static size_t remain_used;
 static int remain_count;
 
-static void remain_keep(void)
+static void remain_keep(struct item **order)
 {
-    static struct item *order[ITEMS];
     char *out = b_out;
     size_t cap = b_cap, used = b_used;
     int count = b_count;
@@ -4043,12 +4050,6 @@ static void fav_same(void)
             items[i].changed = 0;
 }
 
-/* What to say about a new screen. A dialog that has just opened is all
-   there is: its text, then its own focused button. Otherwise the title, the
-   tab a tabbed page is on when it has changed, then the focus: the focused
-   item, else a settings list's top row, else on the main screen the bank
-   and pad; then any pop-up; and on a screen with none of those, what it
-   shows. */
 /* The tab a tabbed page is on, when it has changed. */
 static void say_tab(void)
 {
@@ -4066,8 +4067,7 @@ static void say_tab(void)
 }
 
 /* The looper's two values in the big font, named by LEVEL, FDBK or METRO
-   beside them. */
-/* Found here and not by row_label, which wants a label on another
+   beside them. Found here and not by row_label, which wants a label on another
    background: FDBK names 100% on black as well as on white. */
 static const struct item *looper_name(const struct item *v)
 {
@@ -4184,39 +4184,43 @@ static void looper_screen(struct item **order)
     last_fixed = 0;
 }
 
-/* How long SKIP BACK caught, said as its page opens: "8.4 seconds", as he
-   chose on 14 December 2026; the screen shows it only as a waveform. The
-   markers are counted at 48 kHz, which the log line checks. The waveform
-   may be filled a moment after the page is built, so it is asked again
-   until it has something. */
-static int skip_said;
-
-static void skipback_say(void)
+/* Pages and their widgets can disappear between the hook and this task.
+   Check alignment and the whole range we will read before following a
+   pointer. The simulator puts these objects in the QEMU image's RAM. */
+static int ui_object(uint32_t p, uint32_t size)
 {
-    uint32_t p, w;
-    int32_t s, e, tenths;
-    char t[32];
-
-    if (page_now != PAGE_SKIPBACK) {
-        skip_said = 0;
-        return;
-    }
-    if (skip_said || (p = SKIPBACK_PAGE) == 0
-        || (w = *(volatile uint32_t *)(p + 0x1A6Cu)) == 0)
-        return;
-    s = *(volatile int32_t *)(w + 0x408u);
-    e = *(volatile int32_t *)(w + 0x414u);
-    if (e <= s)
-        return;
-    skip_said = 1;
-    log_line("%lu skip back S %ld E %ld, per pixel %ld, view %ld\n",
-             (unsigned long)device_ticks(), (long)s, (long)e,
-             (long)*(volatile int32_t *)(w + 0x4D8u), (long)*(volatile int32_t *)(w + 0x4E4u));
-    tenths = ((e - s) * 10 + 24000) / 48000;
-    snprintf(t, sizeof t, "%ld.%ld seconds", (long)(tenths / 10), (long)(tenths % 10));
-    say3(t, NULL, NULL);
+#ifdef SIM
+    return !(p & 3u) && p >= 0x60000000u && p <= 0x61000000u - size;
+#else
+    return !(p & 3u) && p >= 0x80000000u && p <= 0x83A00000u - size;
+#endif
 }
 
+/* SKIP BACK's markers count samples at 48 kHz. A valid interval can
+   appear after the page is drawn, without any further text changing. */
+static int skipback_tenths(void)
+{
+    uint32_t p = SKIPBACK_PAGE, w;
+    int32_t s, e;
+
+    if (!ui_object(p, 0x1A70u))
+        return -1;
+    w = *(volatile uint32_t *)(p + 0x1A6Cu);
+    if (!ui_object(w, 0x418u))
+        return -1;
+    s = *(volatile int32_t *)(w + 0x408u);
+    e = *(volatile int32_t *)(w + 0x414u);
+    if (s < 0 || e <= s || p != SKIPBACK_PAGE)
+        return -1;
+    return ((uint32_t)(e - s) + 2400u) / 4800u;
+}
+
+/* What to say about a new screen. A dialog that has just opened is all
+   there is: its text, then its own focused button. Otherwise the title, the
+   tab a tabbed page is on when it has changed, then the focus: the focused
+   item, else a settings list's top row, else on the main screen the bank
+   and pad; then any pop-up; and on a screen with none of those, what it
+   shows. */
 static void new_screen(struct item **order)
 {
     int n, i, k, focus, popups, effect = 0, top = 0;
@@ -4490,27 +4494,20 @@ static void say_picks(void)
 struct rename_state {
     char text[33];
     int32_t len, cursor;
-    uint8_t mode;
+    uint8_t mode, sample;
 };
 static struct rename_state rn_said, rn_seen;
-static uint8_t rn_open;
-
-static uint32_t rename_editor(void)
-{
-    uint32_t page = RENAME_PAGE, ed;
-
-    if (page_now != PAGE_RENAME || page < 0x80000000u || page >= 0x84000000u)
-        return 0;
-    ed = *(volatile uint32_t *)(page + 0x1A80u);
-    return ed >= 0x80000000u && ed < 0x84000000u ? ed : 0;
-}
+static uint8_t rn_open, rn_valid;
 
 static int rename_read(struct rename_state *st)
 {
-    uint32_t ed = rename_editor();
+    uint32_t page, ed;
     int i, n;
 
-    if (ed == 0)
+    if (page_now != PAGE_RENAME || !ui_object(page = RENAME_PAGE, 0x1A8Cu))
+        return 0;
+    ed = *(volatile uint32_t *)(page + 0x1A80u);
+    if (!ui_object(ed, 0x4C0u))
         return 0;
     memset(st, 0, sizeof *st);
     n = *(volatile int32_t *)(ed + 0x4A4u);
@@ -4522,7 +4519,8 @@ static int rename_read(struct rename_state *st)
     st->len = n;
     st->cursor = *(volatile int32_t *)(ed + 0x4A0u);
     st->mode = *(volatile uint8_t *)(ed + 0x4BDu);
-    return 1;
+    st->sample = *(volatile uint32_t *)(page + 0x1A88u) != 0;
+    return page == RENAME_PAGE && *(volatile uint32_t *)(page + 0x1A80u) == ed;
 }
 
 /* A character as it should be heard: capitals marked, and every mark the
@@ -4566,13 +4564,14 @@ static void rename_watch(uint32_t now)
     struct rename_state st;
 
     if (!rename_read(&st)) {
-        rn_open = 0;
+        rn_open = rn_valid = 0;
         return;
     }
-    if (memcmp(&st, &rn_seen, sizeof st) != 0) {
+    if (!rn_valid || memcmp(&st, &rn_seen, sizeof st) != 0) {
         log_line("%lu rename cursor %ld len %ld mode %d |%s|\n", (unsigned long)now,
                  (long)st.cursor, (long)st.len, st.mode, st.text);
         rn_seen = st;
+        rn_valid = 1;
         if (!pending)
             first_pending = now;
         pending = 1;
@@ -4602,22 +4601,21 @@ static void rename_place(const struct rename_state *st)
     say3(t, NULL, NULL);
 }
 
-static void rename_say(void)
+static void rename_say(int whole)
 {
-    struct rename_state st;
+    struct rename_state st = rn_seen;
     char c[16];
     int i, blank = 1;
 
-    if (!rename_read(&st))
+    if (!rn_valid)
         return;
-    if (!rn_open) {
+    if (whole || !rn_open) {
         rn_open = 1;
         /* The title as the page chooses it, FUN_8011CB58: RENAME SAMPLE
            when its word at +0x1A88 is set, else RENAME PROJECT. Read from
            the page, as LOG018 found the title's text gone from the screen
            by the time the name was said. */
-        say3(*(volatile uint32_t *)(RENAME_PAGE + 0x1A88u) ? "RENAME SAMPLE" : "RENAME PROJECT",
-             NULL, NULL);
+        say3(st.sample ? "RENAME SAMPLE" : "RENAME PROJECT", NULL, NULL);
         for (i = 0; i < st.len; i++)
             blank &= st.text[i] == ' ';
         say3(blank ? "empty" : st.text, NULL, NULL);
@@ -4913,20 +4911,6 @@ static int want_shown(const struct item *it)
             || dj_kind(it->site, it->x, it->y) != DJF_NONE);
 }
 
-static void say_all(void)
-{
-    static struct item *order[ITEMS];
-    int n = in_order(order, ITEMS, want_shown);
-
-    if (n == 0) {
-        say3("nothing on screen", NULL, NULL);
-        return;
-    }
-    reading_all = 1;
-    say_contents(order, n);
-    reading_all = 0;
-}
-
 /* What is showing, when nothing has just been drawn to say so: after the
    settings menu closes over a screen that did not change. The focus drawn
    most recently, with anything lit within a second of it; the newest title
@@ -5028,11 +5012,6 @@ static const struct item *sample_focus(void)
     return f != NULL && f->sample ? f : NULL;
 }
 
-/* Drains what the hooks caught. Once there has been no change for the
-   settle time, or changes have kept coming for a second, or a value that was
-   changing quickly has held still, fills phrases with what to say and
-   answers 1. Answers 1 with no phrases when what is being said should
-   stop. */
 /* A balance between two sides, v from 0, all left, to max, all right:
    the side's name alone at either end, "centre" between, else how far
    towards a side, 1 to 99, "cue 40", "main 12". CUE MIX's sides are cue
@@ -5115,6 +5094,50 @@ static void watch_words(char *t, size_t cap, int k, int named)
     }
 }
 
+static void dj_levels(int ptn)
+{
+    char t[40];
+    int i;
+
+    say3("DJ mode", NULL, NULL);
+    for (i = W_CH1; i <= W_FADE; i++) {
+        watch_words(t, sizeof t, i == W_CH1 && ptn ? W_PTN : i, 1);
+        say3(t, NULL, NULL);
+    }
+    watch_words(t, sizeof t, W_CUE, 1);
+    say3(t, NULL, NULL);
+}
+
+/* Include values shown as bars and the name drawn by the editor itself.
+   Neither is available to say_contents through DrawString. */
+static void say_all(struct item **order)
+{
+    int n;
+
+    if (rn_valid) {
+        rename_say(1);
+        return;
+    }
+    if (page_now == PAGE_DJ)
+        dj_levels(DJ_PTN != 0);
+    n = in_order(order, ITEMS, want_shown);
+    reading_all = 1;
+    say_contents(order, n);
+    reading_all = 0;
+    if (page_now == PAGE_CUE) {
+        char t[40];
+        watch_words(t, sizeof t, W_CUE, 1);
+        say3(t, NULL, NULL);
+    }
+    if (b_count == 0)
+        say3("nothing on screen", NULL, NULL);
+}
+
+/* Drains what the hooks caught. Once there has been no change for the
+   settle time, or changes have kept coming for a second, or a value that was
+   changing quickly has held still, fills phrases with what to say and
+   answers 1. Answers 1 with no phrases when what is being said should
+   stop. */
 int screen_poll(char *phrases, size_t cap, int *count)
 {
     static struct item *order[ITEMS];
@@ -5123,11 +5146,11 @@ int screen_poll(char *phrases, size_t cap, int *count)
     static uint32_t rest_since, stopped_at = (uint32_t)-1;
     const struct item *sample;
     uint32_t now = device_ticks();
-    int i, due = 0, kind = 0, working = 0;
+    int i, due = 0, kind = 0, working = 0, tenths = -1;
 
     while (draw_rd != draw_wr) {
         const struct draw *dr = &draws[draw_rd % DRAWS];
-        if (take(dr)) {
+        if (take(dr, order)) {
             /* When the change was drawn, not when it was seen: the screen
                it starts begins there, and its own labels are no older. */
             if (!pending)
@@ -5198,7 +5221,8 @@ int screen_poll(char *phrases, size_t cap, int *count)
     for (i = 0; i < WATCHES; i++) {
         int v = watch_value(i);
         if (v != w_seen[i]) {
-            if (w_seen[i] >= 0 && turn_seen && now - last_turn < STEADY) {
+            if ((page_now == PAGE_DJ || (page_now == PAGE_CUE && i == W_CUE))
+                && w_seen[i] >= 0 && ctrl_logged >= 0 && now - last_ctrl_logged < STEADY) {
                 w_moved[i] = 1;
                 w_moved_at[i] = now;
                 log_line("%lu watch %d at %d\n", (unsigned long)now, i, v);
@@ -5234,7 +5258,7 @@ int screen_poll(char *phrases, size_t cap, int *count)
         }
         menu_n = 0;
         if (closed == 2)
-            say_all();
+            say_all(order);
         else if (closed && !muted)
             reannounce();
         for (i = 0; i < ITEMS; i++)
@@ -5265,6 +5289,8 @@ int screen_poll(char *phrases, size_t cap, int *count)
         page_pending = 0;
         tab_changed = 0;
         memset(w_moved, 0, sizeof w_moved);
+        skip_waiting = dialog_closed = dj_sync_off = 0;
+        remain_count = bus_key = swap_key = freeze_key = 0;
         cue_entered = 0;
         dj_entered = 0;
         dj_switched = 0;
@@ -5303,6 +5329,8 @@ int screen_poll(char *phrases, size_t cap, int *count)
     for (i = 0; i < WATCHES && !due; i++)
         if (w_moved[i] && now - w_moved_at[i] >= knob_rest)
             due = 1;
+    if (skip_waiting && (!pending || due) && (tenths = skipback_tenths()) >= 0)
+        due = 1;
     /* REMAIN's page waits while the key is down and the wait is not over:
        a tap or a hold is not known yet. */
     if (due && page_now == PAGE_REMAIN && remain_held && !remain_spoke && !remain_padded
@@ -5387,16 +5415,10 @@ int screen_poll(char *phrases, size_t cap, int *count)
     if (page_now != PAGE_DJ)
         dj_entered = dj_switched = 0;
     if (dj_entered || dj_switched) {
-        char t[40], v[32];
+        char t[48], v[32];
         int ptn = DJ_PTN != 0, c3 = dj_c3_fade();
         if (dj_entered) {
-            say3("DJ mode", NULL, NULL);
-            for (i = W_CH1; i <= W_FADE; i++) {
-                watch_words(t, sizeof t, i == W_CH1 && ptn ? W_PTN : i, 1);
-                say3(t, NULL, NULL);
-            }
-            watch_words(t, sizeof t, W_CUE, 1);
-            say3(t, NULL, NULL);
+            dj_levels(ptn);
         } else {
             if (dj_ptn_said >= 0 && ptn != dj_ptn_said) {
                 if (ptn) {
@@ -5440,7 +5462,7 @@ int screen_poll(char *phrases, size_t cap, int *count)
         for (i = 0; i < ITEMS; i++)
             if (items[i].role != ROLE_MESSAGE)
                 items[i].changed = 0;
-    } else if (page_now == PAGE_RENAME && rename_editor() != 0 && screen_mode != SCREEN_ALL) {
+    } else if (rn_valid && screen_mode != SCREEN_ALL) {
         /* The name editor is said from its memory, by rename_say below: its
            OK, redrawn each time the mode changes, and its rows of
            characters are not read from the screen. */
@@ -5506,9 +5528,14 @@ int screen_poll(char *phrases, size_t cap, int *count)
                 items[i].changed = 0;
     }
     /* The name editor's name and cursor, after its title and OK. */
-    rename_say();
+    rename_say(0);
     /* How much SKIP BACK caught, once, as its page opens. */
-    skipback_say();
+    if (tenths >= 0) {
+        char t[32];
+        snprintf(t, sizeof t, "%d.%d seconds", tenths / 10, tenths % 10);
+        say3(t, NULL, NULL);
+        skip_waiting = 0;
+    }
     /* The watched values: as CUE mode opens, after its title, "cue mix
        centre"; and wherever a knob has left one, it alone. DJ mode's are
        said above, first. */

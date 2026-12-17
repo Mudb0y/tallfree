@@ -1,0 +1,4 @@
+top screen
+REMAIN
+swapped, BUS 1 Reverb | BUS 2 Filter+Drive
+swapped, BUS 1 Filter+Drive | BUS 2 Reverb

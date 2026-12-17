@@ -20,7 +20,8 @@
                  the metronome's, 8, words 8 and 9, which reach the
                  headphones only, or 0, words 0 and 1, which recordings
                  catch; among the script's lines, from the next line on, and
-                 after the last, once the script is said
+                 after the last, once the script is said. Saved headphones
+                 take precedence throughout the script.
    and any other line is said.
 
    Speech is a batch of phrases said in turn. A new batch, from the screen or
@@ -467,7 +468,7 @@ static void service_poll(void)
             if (w >= 0)
                 cut();
             if (script[script_next].out >= 0)
-                target_output(script[script_next].out);
+                settings_debug_output(script[script_next].out);
             batch_one(script[script_next].text);
             script_next++;
         }
@@ -611,7 +612,7 @@ static void start_screen(void)
 {
     screen_started = 1;
     if (final_out >= 0)
-        target_output(final_out);
+        settings_debug_output(final_out);
     if (mode == SCREEN_OFF)
         return;
     if (screen_install(mode, settle_ms) == 0)

@@ -318,7 +318,8 @@ def settings():
           '9000 KEY DOWN 22', '9100 KEY UP 22',
           '11000 VALUE']
     write('settings', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50', '50', '55',
-                          '60', 'Pitch', 'Settings saved | top screen'])
+                          '60', 'Pitch', 'Settings saved | top screen',
+                          '@has sim_TALLFREE.CFG pitch 60'])
 
 # The BPM screen (SHIFT + pad 11), page 81, as FUN_80104F68 draws it, found
 # in the firmware rather than a log: the heading, PROJECT and the bank with
@@ -1834,7 +1835,7 @@ def dialogclose():
 
 # The speech menu's Speech to, five settings on from Speed, changed from
 # mains plus headphones to headphones and back to choosing, then saved with
-# EXIT. The simulator has no outputs; what is said is the test.
+# EXIT. Check the word selected on line 3 as well as what is said.
 def speechout():
     d = main_screen(0, 0, 'A-13')
     d += ['1000 KEY DOWN 2a', '1050 KEY DOWN 22', '1150 KEY UP 22', '1200 KEY UP 2a',
@@ -1848,7 +1849,59 @@ def speechout():
     write('speechout', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50',
                            'Voice Default', 'Accent American', 'Volume 50',
                            'Speech to mains plus headphones', 'mains plus headphones',
-                           'headphones', 'Speech to', 'Settings saved | top screen'])
+                           'headphones', 'Speech to', 'Settings saved | top screen',
+                           '@outputs 8', '@has sim_TALLFREE.CFG output 1'])
+
+# A debug card can change the output during and after its script, unless
+# the musician saved headphones only.
+def speechscript():
+    d = main_screen(0, 0, 'A-13') + ['2000 VALUE']
+    script = '#mode changed\none\n#out 0\ntwo\n#out 14\n'
+    write('speechscript', d, ['top screen', '@outputs 0 14'], script)
+    write('headphones', d, ['top screen', '@outputs 8'], script)
+    with open('headphones/sim_settings.txt', 'w') as f:
+        f.write('output 1\n')
+
+# A repeated key down is still one hold. Saving the menu after a temporary
+# mute leaves the startup preference intact.
+def tempmute():
+    d = main_screen(0, 0, 'A-13')
+    d += ['1000 KEY DOWN 2a', '1050 KEY DOWN 22', '1800 KEY DOWN 22',
+          '2100 KEY UP 22', '2150 KEY UP 2a',
+          '3000 KEY DOWN 2a', '3050 KEY DOWN 22', '3150 KEY UP 22', '3200 KEY UP 2a',
+          '4500 KEY DOWN 22', '4600 KEY UP 22', '6000 VALUE']
+    write('tempmute', d, ['top screen', 'Speech off', 'Speech settings | Speed 50',
+                          'Settings saved', '@has sim_TALLFREE.CFG reading 1'])
+
+# Read all on a screen whose values are only bars. A pending turn must
+# not speak over the next page if the musician leaves before the knob wait.
+def djread():
+    d = main_screen(0, 0, 'A-1')
+    d += ['1000 PAGE 11', '2000 CTRL 1 0', '4000 KEY DOWN 2a', '4050 KEY DOWN 22',
+          '4120 KEY UP 22', '4300 KEY DOWN 22', '4370 KEY UP 22', '4400 KEY UP 2a',
+          '5500 CTRL 2 0', '5700 PAGE 84']
+    d += main_screen(5700, 0, 'A-1') + ['8000 VALUE']
+    write('djread', d, ['top screen',
+                        'DJ mode | channel 1 level 79 | channel 2 level 79 | fade centre | cue mix centre',
+                        'channel 1 level 0', 'Speech settings | Speed 50',
+                        'DJ mode | channel 1 level 0 | channel 2 level 79 | fade centre | cue mix centre',
+                        'top screen'])
+
+# The very last pad record. The bus field is beyond the end of the old
+# simulator store even when the key is only taking a snapshot of the bank.
+def lastpad():
+    d = ['0 BANK 9'] + main_screen(0, 0, 'J-16')
+    d += ['1000 KEY DOWN 24', '1000 PAGE 49', '1100 PAD 16', '1800 PAD 16',
+          '2500 KEY UP 24', '2500 PAGE 84', '4500 VALUE']
+    write('lastpad', d, ['J | top screen', 'J 16 BUS 1', 'J 16 DRY'])
+
+def colours():
+    d = main_screen(0, 0, 'A-1')
+    d += ['1000 PAGE 12', '1000 s0 CLEAR', '1000 s0 ROW 13 1',
+          '1000 s0 6 13 _=80148AFD:BUS1 Color', '1000 s0 93 13 1',
+          '2500 KNOB 0 1', '2500 s0 93 13 85',
+          '4000 KNOB 0 1', '4000 s0 93 13 White', '6000 VALUE']
+    write('colours', d, ['top screen', 'BUS1 Color 1 blue', '85 red', 'White'])
 
 # The speech menu's Voice and Accent: each changed and said in what it was
 # changed to, the accent's list stopping at its first, then saved with EXIT.
@@ -1863,7 +1916,9 @@ def voices():
     write('voices', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50',
                         'Voice Default', 'Default', 'Sandro', 'Ricishay Max 3', 'Voice',
                         'Accent American', 'American', 'British', 'American',
-                        'Settings saved | top screen'])
+                        'Settings saved | top screen',
+                        '@has sim_TALLFREE.CFG voice RicishayMax3',
+                        '@has sim_TALLFREE.CFG accent en-US'])
 
 # CUE mode, SHIFT and pad 3, page 9, as LOG002 drew it: its title twice,
 # shadow and face, a C and an M either side of the balance bar, and NAME.
@@ -2208,8 +2263,22 @@ def skipback():
           '2030 s0 76 53 _=801742B5:M:[S]', '2030 s0 103 53 !=8017432D:MENU',
           '2030 s0 4 53 !=80173E51:ENC:ZOOM(0x)', '2030 s0 53 2 _=801741C7:C2:OFF',
           '2030 s2 BOX 14 44 114 50 =8006B489',
-          '2190 KEY UP 19', '2190 PAGE 91', '4000 VALUE']
-    write('skipback', d, ['top screen', 'SKIP BACK'])
+          '2190 KEY UP 19', '2190 PAGE 91', '2300 WAVE 0 0',
+          '2600 WAVE 4800 408000', '3000 WAVE 0 48000', '4000 VALUE']
+    write('skipback', d, ['top screen', 'SKIP BACK', '8.4 seconds'])
+
+# None of the name is drawn as text. Moving along the name, picking a
+# mark, and finishing on OK should work without any further draws.
+def rename():
+    d = main_screen(0, 0, 'A-1')
+    d += ['1000 PAGE 74', '1000 RENAME 0 0 1 Pad', '1000 s1 30 26 !OK',
+          '2000 RENAME 0 2 1 Pad', '3000 RENAME 0 2 0 Pad', '4000 RENAME 0 2 0 Pa!',
+          '5000 RENAME 0 2 1 Pa!', '6000 RENAME 0 3 1 Pa!', '7000 PAGE 84', '7000 s1 CLEAR']
+    d += main_screen(7000, 0, 'A-1')
+    d += ['8000 PAGE 74', '8400 RENAME 1 0 1 Kick', '10500 VALUE']
+    write('rename', d, ['top screen', 'RENAME PROJECT | Pad | 1, cap P', '3, d',
+                        'pick, d', 'exclamation', '3, exclamation', 'OK',
+                        'top screen', 'RENAME SAMPLE | Kick | 1, cap K'])
 
 menu()
 params()
@@ -2280,6 +2349,11 @@ protect()
 knobwait()
 speechout()
 voices()
+speechscript()
+tempmute()
+djread()
+lastpad()
+colours()
 cuemix()
 djmode()
 djpattern()
@@ -2291,3 +2365,4 @@ fxtabs()
 busselect()
 looper()
 skipback()
+rename()

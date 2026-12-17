@@ -11,3 +11,5 @@ American
 British
 American
 Settings saved | top screen
+@has sim_TALLFREE.CFG voice RicishayMax3
+@has sim_TALLFREE.CFG accent en-US

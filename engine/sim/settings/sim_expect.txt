@@ -6,3 +6,4 @@ Pitch 50
 60
 Pitch
 Settings saved | top screen
+@has sim_TALLFREE.CFG pitch 60

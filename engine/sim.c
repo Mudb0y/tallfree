@@ -5,8 +5,9 @@
    presses come from sim_draws.txt at their times, through the same vtable
    words the instrument's interface would call through, so the hooks, the
    model, the cut-offs and the unload path all run as they would on the unit.
-   Settings and the script come from sim_say.txt, files the service writes
-   land beside the run as sim_*.TXT, and what was played goes to sim.raw.
+   The debug script comes from sim_say.txt, saved settings from the optional
+   sim_settings.txt. Files the service writes land beside the run as
+   sim_*.TXT or sim_TALLFREE.CFG, and what was played goes to sim.raw.
 
    sim_draws.txt, one event a line; MS is ms after screen reading goes live,
    or after the start with @ before it, and sN picks surface N, 0 to 3:
@@ -27,6 +28,9 @@
                                list and REMAIN do; the list draws a folder
                                named .. as ^
      MS PAGE N                 page factory N called: a page being built
+     MS WAVE START END         SKIP BACK waveform markers in samples
+     MS RENAME S POS MODE TXT  project (S=0) or sample (S=1), cursor, mode
+                               (1 name, 0 picking), and the name
      MS KEY DOWN|UP HEX        a key sent to the page last built, 84 at first
      MS KNOB N STEP            knob N turned by STEP, to that page
      MS CTRL N POS             CTRL knob N moved to POS, 0 to 127, to that page
@@ -61,8 +65,8 @@
    FILE" that it is not
    there; "@own TEXT" that
    the engine said TEXT of its own, apart from the screen's batches, once;
-   and "@owns A | B | ..." all it said of its own, in order. The run ends
-   by saying whether they all matched. */
+   and "@owns A | B | ..." all it said of its own, in order. "@outputs 8 14"
+   checks each change of output word in order. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -92,7 +96,8 @@ volatile uint32_t sim_store[0x600 / 4], sim_export_page, sim_padops_page;
 volatile int32_t sim_bank;
 /* Each pad's playback settings, 0xAC bytes a pad from 0x82E2CD08, and the
    current pad in its bank. */
-volatile uint32_t sim_padstore[160 * 0xAC / 4 + 16];
+/* The bus of J 16 is the last word read, at 0x120 past record 159. */
+volatile uint32_t sim_padstore[(159 * 0xAC + 0x120) / 4 + 1];
 volatile int32_t sim_padnow;
 /* The external input's bus, the word at 0x83FFB4AC: 0 DRY, 1 BUS 1. */
 volatile int32_t sim_extbus;
@@ -147,6 +152,8 @@ static uint32_t step_due_ms;
 #define PSTORE(off) (*(int32_t *)((char *)sim_patstore + (off)))
 static int sim_shift;
 static uint32_t page_object[0x1AA0 / 4];
+volatile uint32_t sim_rename_page, sim_skipback_page;
+static uint32_t editor[0x4C0 / 4], waveform[0x418 / 4];
 /* What a scrolling name's drawing code keeps in r5: the import list, with
    the whole name at +0x35C, or the REMAIN page, with how far it has
    scrolled at +0x1A8C. */
@@ -294,6 +301,9 @@ static int sim_page_factory(void *request)
     if (*m == 1) {
         sim_export_page = page_now == 85 ? (uint32_t)(uintptr_t)page_object : 0;
         sim_padops_page = page_now == 67 ? (uint32_t)(uintptr_t)page_object : 0;
+        sim_rename_page = page_now == 74 ? (uint32_t)(uintptr_t)page_object : 0;
+        sim_skipback_page = page_now == 91 ? (uint32_t)(uintptr_t)page_object : 0;
+        page_object[0x1A80 / 4] = page_object[0x1A6C / 4] = 0;
         PAGE_MODE = 0;
     }
     if (*m != 16 || m[1] < 0 || m[1] > 15)
@@ -406,7 +416,7 @@ static char *slurp(const char *name)
 
 enum { E_TEXT, E_VALUE, E_CLEAR, E_FILL, E_ICON, E_ROW, E_PAGE, E_KEY, E_KNOB, E_CTRL, E_BOX,
        E_TAB, E_PAD, E_MODE, E_BANK, E_PMODE, E_PKEEP, E_TRREC, E_SCROLL, E_CARD, E_SEED,
-       E_EFX, E_MSG };
+       E_EFX, E_MSG, E_WAVE, E_RENAME };
 #define EVENTS 4096
 static struct {
     uint32_t ms;
@@ -486,6 +496,16 @@ static void load_events(void)
                     p[0] = '\n';
                     memmove(p + 1, p + 2, strlen(p + 2) + 1);
                 }
+        } else if (strncmp(p, "WAVE ", 5) == 0) {
+            ev[nev].kind = E_WAVE;
+            ev[nev].x = (int)strtol(p + 5, &p, 10);
+            ev[nev].y = (int)strtol(p, &p, 10);
+        } else if (strncmp(p, "RENAME ", 7) == 0) {
+            ev[nev].kind = E_RENAME;
+            ev[nev].x = (int)strtol(p + 7, &p, 10);
+            ev[nev].y = (int)strtol(p, &p, 10);
+            ev[nev].x1 = (int)strtol(p, &p, 10);
+            ev[nev].text = *p == ' ' ? p + 1 : p;
         } else if (strncmp(p, "MSG ", 4) == 0) {
             ev[nev].kind = E_MSG;
             ev[nev].x = (int)strtol(p + 4, &p, 10);
@@ -548,19 +568,32 @@ static int nsaid;
 
 void sim_batch(const char *phrases, int count)
 {
-    char line[1024];
+    const char *p = phrases;
+    char *line;
     size_t n = 0;
     int i;
 
     if (count == 0 || nsaid >= BATCHES)
         return;
-    line[0] = 0;
+    /* A whole screen can exceed 1024 bytes with labels and separators. */
     for (i = 0; i < count; i++) {
-        n += (size_t)snprintf(line + n, sizeof line - n, "%s%s", i ? " | " : "", phrases);
-        phrases += strlen(phrases) + 1;
+        size_t len = strlen(p);
+        n += len + (i ? 3 : 0);
+        p += len + 1;
     }
-    said[nsaid] = malloc(n + 1);
-    memcpy(said[nsaid++], line, n + 1);
+    said[nsaid++] = line = malloc(n + 1);
+    if (line == NULL)
+        exit(5);
+    for (i = 0; i < count; i++) {
+        size_t len = strlen(phrases);
+        if (i) {
+            memcpy(line, " | ", 3);
+            line += 3;
+        }
+        memcpy(line, phrases, len + 1);
+        line += len;
+        phrases += len + 1;
+    }
 }
 
 void sim_stop(void)
@@ -639,13 +672,21 @@ static int check_own(const char *text)
     return n != 1;
 }
 
-static void check_expected(void)
+static char outputs[256];
+
+void target_output(int word)
+{
+    size_t n = strlen(outputs);
+    snprintf(outputs + n, sizeof outputs - n, "%s%d", n ? " " : "", word);
+}
+
+static int check_expected(void)
 {
     char *t = slurp("sim_expect.txt"), *line, *end;
     int k = 0, bad = 0;
 
     if (t == NULL)
-        return;
+        return 0;
     for (line = t; *line; line = end) {
         end = strchr(line, '\n');
         if (end)
@@ -654,6 +695,13 @@ static void check_expected(void)
             end = line + strlen(line);
         if (*line == 0 || *line == '#')
             continue;
+        if (strncmp(line, "@outputs ", 9) == 0) {
+            if (strcmp(line + 9, outputs) != 0) {
+                printf("EXPECTED %s\n     outputs: %s\n", line, outputs);
+                bad = 1;
+            }
+            continue;
+        }
         if (strncmp(line, "@own ", 5) == 0) {
             bad |= check_own(line + 5);
             continue;
@@ -682,6 +730,7 @@ static void check_expected(void)
         bad = 1;
     }
     printf("%s\n", bad ? "FAIL" : "PASS: every batch as expected");
+    return bad;
 }
 
 /* Virtual time. */
@@ -806,6 +855,19 @@ static void fire(int i)
         ((int (*)(void *))sim_page_table[page_now])(m);
         break;
     }
+    case E_WAVE:
+        waveform[0x408 / 4] = ev[i].x;
+        waveform[0x414 / 4] = ev[i].y;
+        page_object[0x1A6C / 4] = (uint32_t)(uintptr_t)waveform;
+        break;
+    case E_RENAME:
+        page_object[0x1A80 / 4] = (uint32_t)(uintptr_t)editor;
+        page_object[0x1A88 / 4] = ev[i].x;
+        editor[0x4A0 / 4] = ev[i].y;
+        editor[0x4A4 / 4] = strlen(ev[i].text);
+        ((uint8_t *)editor)[0x4BD] = ev[i].x1;
+        snprintf((char *)editor + 0x9C, 33, "%s", ev[i].text);
+        break;
     case E_MSG: {
         int16_t m[3] = { (int16_t)ev[i].x, 0, 0 };
         ((int (*)(void *))sim_page_table[page_now])(m);
@@ -970,7 +1032,6 @@ void target_checkpoint(void) { }
 void target_volume(uint32_t percent) { (void)percent; }
 void target_probe_slots(void) { }
 void target_probe_rx(void) { }
-void target_output(int word) { (void)word; }
 int engine_task_id(void) { return 1; }
 int kernel_task_self(void) { return 1; }
 
@@ -1214,7 +1275,7 @@ const char *read_text(const char *path)
     char *t;
 
     if (strstr(path, "TALLFREE.CFG") != NULL)
-        t = slurp("sim_TALLFREE.CFG");
+        t = slurp("sim_settings.txt");
     else if (sim_card == CARD_RUN)
         t = slurp("sim_say.txt");
     else
@@ -1273,7 +1334,8 @@ int target_launch(int (*body)(void))
            sim_drawn, page_saw_keys, (unsigned long)flushes, (unsigned long)nplayed);
     for (i = 0; i < nsaid; i++)
         printf("said %d: %s\n", i + 1, said[i]);
-    check_expected();
+    if (check_expected() || !restored)
+        rc = 1;
     played_flush();
     if (raw_fd >= 0)
         sh_close(raw_fd);
