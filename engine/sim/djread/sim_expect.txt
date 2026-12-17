@@ -1,0 +1,6 @@
+top screen
+DJ mode | channel 1 level 79 | channel 2 level 79 | fade centre | cue mix centre
+channel 1 level 0
+Speech settings | Speed 50
+DJ mode | channel 1 level 0 | channel 2 level 79 | fade centre | cue mix centre
+top screen

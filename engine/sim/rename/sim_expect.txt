@@ -1,0 +1,9 @@
+top screen
+RENAME PROJECT | Pad | 1, cap P
+3, d
+pick, d
+exclamation
+3, exclamation
+OK
+top screen
+RENAME SAMPLE | Kick | 1, cap K

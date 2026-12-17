@@ -1,0 +1,4 @@
+top screen
+BANK A VOLUME | 127
+126
+BANK D VOLUME | 100

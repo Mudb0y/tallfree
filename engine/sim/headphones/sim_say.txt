@@ -1,0 +1,5 @@
+#mode changed
+one
+#out 0
+two
+#out 14

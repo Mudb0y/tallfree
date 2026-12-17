@@ -100,16 +100,23 @@ levels: $(BUILD)/desktop
 	python3 espeak/levels.py $(BUILD)/desktop
 
 SIM ?= sim/basic
+run_sim = cd "$(SIM)" && rm -f sim.raw sim_*.TXT sim_*.CFG && \
+          qemu-system-arm -M mps2-an500 -nographic -monitor none -serial none \
+          -semihosting-config enable=on,target=native -kernel "$(CURDIR)/$(BUILD)/sim.elf"
 sim: $(BUILD)/sim.elf
-	cd $(SIM) && rm -f sim.raw sim_*.TXT sim_*.CFG && qemu-system-arm -M mps2-an500 -nographic -monitor none \
-	  -serial none -semihosting-config enable=on,target=native -kernel $(CURDIR)/$(BUILD)/sim.elf
+	$(run_sim)
 
-sims: $(BUILD)/sim.elf
-	@cd sim && python3 scenarios.py
-	@for d in sim/*/; do \
-	  printf '%-8s ' $$(basename $$d); \
-	  $(MAKE) -s sim SIM=$$d 2>&1 | grep -E '^(PASS|FAIL)' || echo 'no expectations'; \
-	done
+# Each run owns its directory, so make -j can run them in parallel.
+# Keep QEMU's exit status and show the mismatched batches on failure.
+sims: $(patsubst sim/%/,run-sim-%,$(wildcard sim/*/))
+run-sim-%: SIM = sim/$*
+run-sim-%: $(BUILD)/sim.elf
+	@if ! result=$$( ( $(run_sim) ) 2>&1 ); then \
+	  echo "$* FAIL"; printf '%s\n' "$$result" | tail -20; exit 1; \
+	elif test -f "$(SIM)/sim_expect.txt"; then \
+	  printf '%s\n' "$$result" | grep -q '^PASS' || { echo "$* FAIL: no result"; exit 1; }; \
+	  echo "$* PASS"; \
+	else echo "$* no expectations"; fi
 
 clean:
 	rm -rf $(BUILD)
