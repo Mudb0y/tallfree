@@ -3,8 +3,7 @@
 Making the SP-404MKII speak. The instrument has no accessibility of any kind,
 so to a blind musician every menu, parameter and sample name on it is
 unreachable. Tallfree is a modified firmware that says what is on the screen,
-with [OpenEVV](https://github.com/Mudb0y/openevv), a reimplementation of IBM's
-Embedded ViaVoice, which sounds much like Eloquence, synthesising on the
+with [eSpeak NG](https://github.com/espeak-ng/espeak-ng) synthesising on the
 device rather than playing pre-rendered clips.
 
 The name comes from the first patched image, which renamed the USB product
@@ -17,7 +16,7 @@ byte the image changes and why.
 
 ## Status, 19 November 2026
 
-**It is a working screen reader.** Image 32 starts OpenEVV at boot, from the
+**It is a working screen reader.** Image 32 starts the engine at boot, from the
 card or the eMMC, and it reads the screen as a screen reader should: on
 entering a screen its title and the focused item, then only what changes;
 settings rows with their values, tabs, dialogs on their own and, as they
@@ -64,9 +63,7 @@ Everything happens through the SD card. Nothing needs the SP on USB.
 Every command here runs inside `nix develop` at the top of the repo: the ARM
 compiler, QEMU, make, and a python3 with capstone and numpy, from the nixpkgs
 revision in `flake.lock`. `nix develop -c CMD` runs one. The shell is defined
-for x86_64-linux and aarch64-darwin. On an Apple Silicon Mac `make sims` runs
-and passes, but `make check` cannot: OpenEVV's desktop engine keeps addresses
-in 32 bits and has to load below 4 GB, which macOS does not allow. Each run
+for x86_64-linux and aarch64-darwin. Each run
 after an edit copies the tree into the Nix store, which is why the Ghidra
 scripts fetch Ghidra by revision instead of through the flake.
 
@@ -201,9 +198,9 @@ function two slots over. `ghidra/regions/itcm_code.bin` starts at runtime 0x400.
 
 ## How the engine runs
 
-**The engine, as it runs now.** OpenEVV is one image,
-`engine/build/TALLFREE.BIN`, linked to run at 0x83AC0000, header "EVV2",
-with OpenEVV's rules compiled to C (RULES=c). Images 30 to 32 point the main
+**The engine, as it runs now.** eSpeak NG and the screen reader are one image,
+`engine/build/TALLFREE.BIN`, linked to run at 0x83AC0000, header "EVV2", a
+name from when the voice was OpenEVV. Images 30 to 32 point the main
 screen's status-line draw, vtable word 0x80226E98, at `image/boot.c` in
 flash; on its first call that puts the word back and loads the engine from
 the card, else the eMMC, checking its header and CRC, or plays a clip saying
@@ -212,21 +209,23 @@ higher. Since image 31 the boot loader writes nothing to the card and passes
 the engine where it found it instead; image 32's looks in `A:/TALLFREE/`,
 where 31's looked in `A:/EVV/`. The room comes from the looper and skip-back
 buffer, cut from 7.25 MB to 2.5 MB (13.65 s a channel). `engine/` builds it:
-OpenEVV is the submodule `engine/openevv`, pinned to the commit the engine
-was tested against (`git submodule update --init`), and `make lib` builds
-its library there with PORT=none into its `build/m7c`; `make check` runs the
-engine under QEMU's Cortex-M7 against the desktop engine built from the same
-tree, and `cases.sh run` then `compare` does 80 cases. QEMU starts the
+eSpeak NG is the submodule `engine/espeak-ng`, pinned to the commit the
+engine was tested against (`git submodule update --init`) and never edited.
+Its data, cut to English, is in `engine/espeak/data`, built into the image and
+read through `romfs.c` as files. `say.c` is the only file that talks to it;
+`quick.c` takes speech past eSpeak's 450 words a minute. `make check` runs the
+engine under QEMU's Cortex-M7 against the same code built for this computer. QEMU starts the
 engine on junk memory, because the instrument does, and gives it no more
 heap than the instrument is sure of, 1280 KB, which the device link asserts;
 the harnesses stream their output rather than store it there.
 
 **The engine is resident from boot.** It says "ready", speaks any script
 in `A:/TALLFREE/TALLFREE.DEBUG` (its settings, `#vol`, `#mode`, `#settle`,
-`#frame`, `#dict`, `#log`, `#out`, `#wait`, `#slots`, `#rxprobe`, are listed
+`#frame`, `#log`, `#out`, `#wait`, `#slots`, `#rxprobe`, are listed
 at the top of `engine/service.c`), then hooks the drawing vtables and reads
 the screen until switched off. It runs in a kernel task at priority 30;
-inside it, OpenEVV's cooperative scheduler still runs synthesis. **`make
+a phrase is made in one go, with the screen looked at between its buffers, so
+it can be cut off. **`make
 sims` runs the service and the hook under QEMU** against scenarios in
 `engine/sim/*/`, written by `sim/scenarios.py` from what the unit's logs
 recorded, each with the batches it must say; run it before every card test.

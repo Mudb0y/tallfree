@@ -1,140 +1,185 @@
-/* The engine as a speaker: one instance, opened once, that says phrase after
-   phrase and hands each buffer of samples to the target as it is made.
+/* eSpeak NG as a speaker: opened once, it says phrase after phrase and hands
+   each buffer of samples to the target as it is made.
 
-   The call sequence is cli/evv.c's so that the desktop's output is the
-   reference: 11025 Hz, 16-bit mono, the default voice. What is done with the
-   phrases is the target's: under QEMU one sentence goes to a file, on the
-   instrument a service speaks what the screen draws. */
+   What is done with the phrases is the target's: under QEMU one sentence goes
+   to a file, on the instrument a service speaks what the screen draws.
+
+   This file links with eSpeak NG, which is under the GNU General Public
+   License, version 3 or later; see espeak/README.md. */
 
 #include <setjmp.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "evv_abi.h"
-#include "evv_port.h"
+#include <espeak-ng/espeak_ng.h>
+#include <espeak-ng/speak_lib.h>
+#include "quick.h"
+#include "romfs.h"
 #include "say.h"
 
-typedef struct OldInst OldInst;
-
-enum { eciWaveformBuffer = 0 };
-enum { eciDataProcessed = 1 };
-
-OldInst *STDCALL eo_new(void);
-OldInst *STDCALL eo_newEx(int32_t language);
-int      STDCALL es_delete(OldInst *h);
-int      STDCALL et_addText(OldInst *h, const char *text);
-int      STDCALL et_synthesize(OldInst *h);
-int      STDCALL ev_setOutputBuffer(OldInst *h, int32_t n, void *buf);
-int      STDCALL ev_setParam(OldInst *h, int32_t param, int32_t value);
-int      STDCALL vc_copyVoice(OldInst *h, int32_t from, int32_t to);
-int      STDCALL vc_getVoiceParam(OldInst *h, int32_t voice, int32_t which);
-int      STDCALL vc_setVoiceParam(OldInst *h, int32_t voice, int32_t which, int32_t value);
-void     STDCALL eo_registerCallback(OldInst *h, void *cb, void *data);
-void     STDCALL eo_synchronizeSynth(OldInst *h);
-int      STDCALL eo_speaking(OldInst *h);
-int      STDCALL eo_getAvailableLanguages(uint32_t *out, int *count);
-void evvRunStaticInitialisers(void);
+#ifndef SPEECH_DATA                          /* the desktop reads real files */
+#define SPEECH_DATA ROM_ROOT
+#endif
 
 #define FRAME_MAX 4096
+#define FASTEST   450                        /* eSpeak's own limit */
 
-static short frame[FRAME_MAX];
-static OldInst *inst;
+static int frame = 512;
+static char text[4096];
+static int waiting, stopping;
+static int squeeze = 100;                    /* what quick.c adds, percent */
 
-static int STDCALL on_message(OldInst *h, int msg, long param, void *data)
+/* As asked for, and as eSpeak last had them. */
+static struct how { int speed, pitch, voice, accent; } want = { 50, 50, 0, 0 },
+    have = { -1, -1, -1, -1 };
+
+/* The last step for every sample: the voice's own level, then the target, in
+   the target's size. */
+static void hand_over(short *s, int n)
 {
-    (void)h;
-    (void)data;
-    if (msg == eciWaveformBuffer)
-        target_audio(frame, (size_t)param);
-    return eciDataProcessed;
+    int level = say_voices[have.voice].level, i;
+
+    for (i = 0; i < n; i++) {
+        int v = s[i] * level / 100;
+        s[i] = (short)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
+    while (n > 0 && !stopping) {
+        int k = n < frame ? n : frame;
+
+        target_audio(s, (size_t)k);
+        s += k;
+        n -= k;
+    }
 }
 
-void coop_fatal(const char *why)
+/* eSpeak's buffer; answering 1 ends the phrase. */
+static int on_samples(short *wav, int n, espeak_EVENT *events)
 {
-    printf("engine: %s\n", why);
-    exit(3);
+    (void)events;
+    if (wav == NULL || stopping)
+        return stopping;
+    if (squeeze > 100)
+        quick_push(wav, n, hand_over);
+    else
+        hand_over(wav, n);
+    return stopping;
+}
+
+/* The speed setting, 0 to 250, in words a minute. The numbers are what make a
+   phrase last as long as OpenEVV took over it at the same setting, so a speed
+   saved before eSpeak still sounds right, up to 135; past that OpenEVV was too
+   fast to follow, and this climbs gently instead. */
+static int words_a_minute(int speed)
+{
+    static const struct { int speed, words; } at[] = {
+        { 0, 80 }, { 25, 95 }, { 50, 154 }, { 75, 245 }, { 100, 410 }, { 135, 780 }, { 250, 1100 },
+    };
+    int i = 1;
+
+    while (speed > at[i].speed)
+        i++;
+    return at[i - 1].words + (speed - at[i - 1].speed) * (at[i].words - at[i - 1].words)
+                             / (at[i].speed - at[i - 1].speed);
+}
+
+/* The voice is asked for by its file. Asked for by name, eSpeak would want to
+   list every voice it has, and there are no folders here to list. */
+static int take_voice(void)
+{
+    char path[160];
+    const char *voice = say_voices[want.voice].key;
+
+    snprintf(path, sizeof path, "%s/lang/gmw/%s%s%s", SPEECH_DATA,
+             say_accents[want.accent].key, *voice ? "+" : "", voice);
+    if (espeak_ng_SetVoiceByFile(path) != ENS_OK) {
+        printf("engine: no voice %s\n", path);
+        return -1;
+    }
+    return 0;
+}
+
+static void take_settings(void)
+{
+    if (want.voice != have.voice || want.accent != have.accent) {
+        take_voice();
+        have.speed = have.pitch = -1;
+    }
+    if (want.speed != have.speed) {
+        int words = words_a_minute(want.speed);
+
+        squeeze = words > FASTEST ? words * 100 / FASTEST : 100;
+        espeak_ng_SetParameter(espeakRATE, words > FASTEST ? FASTEST : words, 0);
+    }
+    if (want.pitch != have.pitch)
+        espeak_ng_SetParameter(espeakPITCH, want.pitch, 0);
+    have = want;
 }
 
 int speech_open(int frame_samples)
 {
-    uint32_t langs[16];
-    int n = 16;
-
-    if (frame_samples < 64 || frame_samples > FRAME_MAX)
-        frame_samples = FRAME_MAX;
-    evv_port_start();
-    evvRunStaticInitialisers();
-    if (eo_getAvailableLanguages(langs, &n) || n < 1) {
-        printf("engine: no languages\n");
+    if (frame_samples >= 64 && frame_samples <= FRAME_MAX)
+        frame = frame_samples;
+    espeak_ng_InitializePath(SPEECH_DATA);
+    if (espeak_ng_Initialize(NULL) != ENS_OK) {
+        printf("engine: no speech data\n");
         return -1;
     }
-    inst = eo_new();
-    if (inst == NULL)
-        inst = eo_newEx((int32_t)langs[0]);
-    if (inst == NULL) {
-        printf("engine: no instance\n");
-        return -1;
-    }
-    eo_registerCallback(inst, (void *)on_message, NULL);
-    if (!ev_setOutputBuffer(inst, frame_samples, frame)) {
+    if (espeak_ng_InitializeOutput(ENOUTPUT_MODE_SYNCHRONOUS, 0, NULL) != ENS_OK) {
         printf("engine: output buffer refused\n");
         return -1;
     }
-    return 0;
-}
-
-int speech_say(const char *text)
-{
-    if (!et_addText(inst, text) || !et_synthesize(inst)) {
-        printf("engine: text refused\n");
+    espeak_SetSynthCallback(on_samples);
+    if (take_voice())
         return -1;
-    }
+    take_settings();
     return 0;
 }
 
-/* Lets the synthesis context run, and answers whether anything of the
-   phrases handed over is still to come. */
+int speech_say(const char *phrase)
+{
+    strncpy(text, phrase, sizeof text - 1);
+    text[sizeof text - 1] = 0;
+    waiting = 1;
+    stopping = 0;
+    return 0;
+}
+
+/* Makes the phrase handed over, all of it, and answers whether anything is
+   still to come, which by then it is not. target_audio is called meanwhile
+   and may call speech_stop. */
 int speech_busy(void)
 {
-    if (eo_speaking(inst)) {
-        evv_sleep_ms(1);
-        return 1;
+    if (waiting) {
+        waiting = 0;
+        take_settings();
+        quick_start(squeeze);
+        if (espeak_ng_Synthesize(text, strlen(text) + 1, 0, POS_CHARACTER, 0,
+                                 espeakCHARS_UTF8, NULL, NULL) != ENS_OK && !stopping)
+            printf("engine: text refused\n");
+        if (!stopping)
+            quick_end(hand_over);
     }
-    eo_synchronizeSynth(inst);
     return 0;
 }
 
-/* One of the engine's eighteen settings, by eci.h's numbers; answers what it
-   was, or -1 if refused. */
-int speech_param(int param, int value)
+void speech_stop(void)
 {
-    return inst != NULL ? ev_setParam(inst, param, value) : -1;
+    stopping = 1;
 }
 
-/* The voice being spoken in is voice 0; presets 1 to 8 are copied onto it.
-   Its parameters by eci.h's numbers: pitch 2, speed 6, volume 7. */
-int speech_voice(int preset)
+static int within(int v, int most)
 {
-    return inst != NULL ? vc_copyVoice(inst, preset, 0) : -1;
+    return v < 0 ? 0 : v > most ? most : v;
 }
 
-int speech_voice_get(int which)
-{
-    return inst != NULL ? vc_getVoiceParam(inst, 0, which) : -1;
-}
-
-int speech_voice_set(int which, int value)
-{
-    return inst != NULL ? vc_setVoiceParam(inst, 0, which, value) : -1;
-}
+void speech_speed(int speed)   { want.speed = within(speed, 250); }
+void speech_pitch(int pitch)   { want.pitch = within(pitch, 100); }
+void speech_voice(int which)   { want.voice = within(which, say_voices_count - 1); }
+void speech_accent(int which)  { want.accent = within(which, say_accents_count - 1); }
 
 void speech_close(void)
 {
-    if (inst != NULL)
-        es_delete(inst);
-    inst = NULL;
-    evv_port_finish();
+    espeak_ng_Terminate();
 }
 
 static jmp_buf way_out;

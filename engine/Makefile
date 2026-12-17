@@ -1,73 +1,103 @@
-# OpenEVV for the SP-404MKII's Cortex-M7.
+# The speech engine for the SP-404MKII's Cortex-M7, with eSpeak NG as its voice.
 #
-# The engine library comes from OpenEVV's own Makefile with PORT=none, so its
-# source list cannot drift from the desktop build's; this directory adds the
-# platform layer and the way in. Run inside nix develop. OpenEVV is the
-# submodule in openevv/, pinned to the commit this was built and tested
-# against: git submodule update --init fetches it.
+# eSpeak NG is the submodule in espeak-ng/, unchanged, pinned to the commit
+# this was built and tested against: git submodule update --init fetches it.
+# Its English data is in espeak/data and goes into the image whole; see
+# espeak/README.md. Run inside nix develop.
 #
-#   make qemu      build the QEMU image
-#   make check     run it and compare with the desktop engine, byte for byte
+#   make device    build build/TALLFREE.BIN, for the card
+#   make check     speak under QEMU and on this computer, and compare
 #   make sim       run the instrument's resident service under QEMU against
 #                  a scenario, sim/basic unless SIM= names another directory
 #                  holding sim_say.txt and sim_draws.txt
 #   make sims      every scenario in sim/, one line each: PASS or FAIL
 
-OPENEVV ?= $(CURDIR)/openevv
+ESPEAK  := espeak-ng
 CC      := arm-none-eabi-gcc
-OBJCOPY := arm-none-eabi-objcopy
+HOSTCC  ?= $(firstword $(wildcard /usr/bin/cc) cc)
 BUILD   := build
 
 ARCH    := -mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16
-LIBFLAGS := $(ARCH) -fsigned-char -ffunction-sections -fdata-sections \
-            -DEVV_FRAME_STACK=65536
 CFLAGS  := $(ARCH) -O2 -std=gnu99 -Wall -Wno-attributes -fsigned-char -ffunction-sections \
-           -fdata-sections -I$(OPENEVV)/src/port -I$(OPENEVV)/include
+           -fdata-sections
 LDFLAGS := $(ARCH) -nostartfiles --specs=nano.specs -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
            -Wl,-Map=$(BUILD)/$*.map
 
-# Compiled rules: three times faster than bytecode on the unit's core, the
-# same samples, 0.9 MB bigger.
-LIB := $(OPENEVV)/build/m7c/libevv.a
-COMMON := port_coop.c sys.c start.c say.c say.h
+# eSpeak NG's own source files, less the compilers of its data, threads,
+# sound cards and MBROLA. The
+# multiply-add is not fused, so that the sums are the desktop's, and integers
+# wrap as eSpeak takes for granted.
+ES_INC  := -Iespeak/include -I$(ESPEAK)/src/include -I$(ESPEAK)/src/include/compat \
+           -I$(ESPEAK)/src/ucd-tools/src/include
+ES_FLAGS := -O2 -std=gnu99 -w -D_GNU_SOURCE -fsigned-char -fwrapv -ffp-contract=off \
+           -ffunction-sections -fdata-sections
+ES_SRC  := $(addprefix $(ESPEAK)/src/libespeak-ng/, common.c compiledict.c dictionary.c encoding.c error.c \
+             espeak_api.c ieee80.c intonation.c klatt.c langopts.c mnemonics.c numbers.c \
+             phoneme.c phonemelist.c readclause.c setlengths.c soundicon.c spect.c speech.c \
+             ssml.c synthdata.c synthesize.c tr_languages.c translate.c translateword.c \
+             voices.c wavegen.c) \
+           $(addprefix $(ESPEAK)/src/ucd-tools/src/, case.c categories.c ctype.c proplist.c \
+             scripts.c tostring.c)
+ES_OBJ  := $(patsubst %.c,$(BUILD)/arm/%.o,$(notdir $(ES_SRC)))
+ES_HOST := $(patsubst %.c,$(BUILD)/host/%.o,$(notdir $(ES_SRC)))
+vpath %.c $(sort $(dir $(ES_SRC)))
 
-TEXT ?= Hello, I am the SP four oh four, and I can talk now.
+ROM     := $(BUILD)/rom.S $(BUILD)/rom.c
+COMMON  := sys.c romfs.c start.c say.c quick.c $(ROM) $(BUILD)/lists.c
+HEADERS := say.h quick.h romfs.h device.h qemu.ld device.ld engine.ld
+LIBS    := $(ES_OBJ) -lm -lc -lgcc
 
-.PHONY: qemu device check sim sims lib clean
-qemu: $(BUILD)/qemu.elf
+.PHONY: qemu device check levels sim sims clean
 device: $(BUILD)/TALLFREE.BIN
+qemu: $(BUILD)/qemu.elf
 
-lib:
-	$(MAKE) -C $(OPENEVV) PORT=none BUILD=build/m7c RULES=c \
-	  CC=$(CC) AR=arm-none-eabi-ar CFLAGS="$(LIBFLAGS)" build/m7c/libevv.a
+$(ESPEAK)/src/libespeak-ng/speech.c:
+	@echo "eSpeak NG is not here yet: git submodule update --init espeak-ng"; exit 1
 
-$(LIB): lib
+$(BUILD)/arm/%.o: %.c espeak/include/config.h espeak/include/dirent.h $(ESPEAK)/src/libespeak-ng/speech.c
+	@mkdir -p $(@D)
+	$(CC) $(ARCH) $(ES_FLAGS) $(ES_INC) -c $< -o $@
 
-$(BUILD)/qemu.elf: $(COMMON) qemu.c qemuboot.c qemu.ld engine.ld $(LIB)
+$(BUILD)/host/%.o: %.c espeak/include/config.h espeak/include/dirent.h $(ESPEAK)/src/libespeak-ng/speech.c
+	@mkdir -p $(@D)
+	$(HOSTCC) $(ES_FLAGS) $(ES_INC) -c $< -o $@
+
+# One run writes both: the second only waits for the first.
+$(BUILD)/rom.c: espeak/mkrom.py espeak/voices.txt espeak/accents.txt espeak/levels.txt $(shell find espeak/data -not -name '* *')
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -DSEMIHOST $(LDFLAGS) -Wl,-Map=$(BUILD)/qemu.map \
-	  -T qemu.ld $(filter %.c,$(COMMON)) qemu.c qemuboot.c $(LIB) -lm -lc -lgcc -o $@
+	python3 espeak/mkrom.py espeak $(BUILD)/rom.S $(BUILD)/rom.c
+$(BUILD)/rom.S $(BUILD)/lists.c: $(BUILD)/rom.c ;
 
-$(BUILD)/sim.elf: $(COMMON) service.c screen.c menu.c pagestubs.h sim.c qemuboot.c device.h qemu.ld engine.ld $(LIB)
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -DSEMIHOST -DSIM $(LDFLAGS) -Wl,-Map=$(BUILD)/sim.map \
-	  -T qemu.ld $(filter %.c,$(COMMON)) service.c screen.c menu.c sim.c qemuboot.c $(LIB) -lm -lc -lgcc -o $@
+INC := -I. $(ES_INC)
 
-$(BUILD)/device.elf: $(COMMON) device.c device.h service.c screen.c menu.c pagestubs.h diag.c kernel.c kernel.h device.ld engine.ld $(LIB)
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -fno-delete-null-pointer-checks $(LDFLAGS) -Wl,-Map=$(BUILD)/device.map \
-	  -T device.ld $(filter %.c,$(COMMON)) device.c service.c screen.c menu.c diag.c kernel.c $(LIB) -lm -lc -lgcc -o $@
+$(BUILD)/qemu.elf: $(COMMON) $(HEADERS) qemu.c qemuboot.c $(ES_OBJ)
+	$(CC) $(CFLAGS) $(INC) -DSEMIHOST $(LDFLAGS) -T qemu.ld $(COMMON) qemu.c qemuboot.c $(LIBS) -o $@
+
+SERVICE := service.c screen.c menu.c
+
+$(BUILD)/sim.elf: $(COMMON) $(HEADERS) $(SERVICE) pagestubs.h sim.c qemuboot.c $(ES_OBJ)
+	$(CC) $(CFLAGS) $(INC) -DSEMIHOST -DSIM $(LDFLAGS) -T qemu.ld $(COMMON) $(SERVICE) sim.c \
+	  qemuboot.c $(LIBS) -o $@
+
+$(BUILD)/device.elf: $(COMMON) $(HEADERS) $(SERVICE) pagestubs.h device.c diag.c kernel.c kernel.h $(ES_OBJ)
+	$(CC) $(CFLAGS) $(INC) -fno-delete-null-pointer-checks $(LDFLAGS) -T device.ld $(COMMON) \
+	  device.c $(SERVICE) diag.c kernel.c $(LIBS) -o $@
 
 $(BUILD)/TALLFREE.BIN: $(BUILD)/device.elf mkimage.py
 	python3 mkimage.py $< $@
 
-# The run leaves out.raw in this directory; the desktop evv built from the
-# same tree speaks the same text, and the two are compared as samples.
-check: $(BUILD)/qemu.elf
-	rm -f out.raw
-	qemu-system-arm -M mps2-an500 -nographic -monitor none -serial none \
-	  -semihosting-config enable=on,target=native -kernel $(BUILD)/qemu.elf
-	./compare.sh out.raw "$(TEXT)"
+# The same speaker built for this computer, reading the data as files.
+$(BUILD)/desktop: say.c say.h quick.c quick.h romfs.h qemu.c desktop.c $(BUILD)/lists.c $(ES_HOST)
+	$(HOSTCC) -O2 -std=gnu99 -Wall $(INC) -DSPEECH_DATA='"$(CURDIR)/espeak/data"' \
+	  say.c quick.c qemu.c desktop.c $(BUILD)/lists.c $(ES_HOST) -lm -o $@
+
+check: $(BUILD)/qemu.elf $(BUILD)/desktop
+	python3 check.py $(BUILD)/qemu.elf $(BUILD)/desktop
+
+# Measures how loud each voice is and writes espeak/levels.txt: for after a
+# voice is added or changed.
+levels: $(BUILD)/desktop
+	python3 espeak/levels.py $(BUILD)/desktop
 
 SIM ?= sim/basic
 sim: $(BUILD)/sim.elf
@@ -75,10 +105,11 @@ sim: $(BUILD)/sim.elf
 	  -serial none -semihosting-config enable=on,target=native -kernel $(CURDIR)/$(BUILD)/sim.elf
 
 sims: $(BUILD)/sim.elf
+	@cd sim && python3 scenarios.py
 	@for d in sim/*/; do \
 	  printf '%-8s ' $$(basename $$d); \
 	  $(MAKE) -s sim SIM=$$d 2>&1 | grep -E '^(PASS|FAIL)' || echo 'no expectations'; \
 	done
 
 clean:
-	rm -rf $(BUILD) out.raw
+	rm -rf $(BUILD)

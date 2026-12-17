@@ -317,8 +317,8 @@ def settings():
           '8000 KEY DOWN 0c', '8100 KEY UP 0c',
           '9000 KEY DOWN 22', '9100 KEY UP 22',
           '11000 VALUE']
-    write('settings', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 65', '65', '70',
-                          '75', 'Pitch', 'Settings saved | top screen'])
+    write('settings', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50', '50', '55',
+                          '60', 'Pitch', 'Settings saved | top screen'])
 
 # The BPM screen (SHIFT + pad 11), page 81, as FUN_80104F68 draws it, found
 # in the firmware rather than a log: the heading, PROJECT and the bank with
@@ -1832,22 +1832,38 @@ def dialogclose():
                              'Initialize Points. All PAD Stops. | Are you sure? | CANCEL',
                              'OK', 'CANCEL', 'START/END'])
 
-# The speech menu's Speech to, four settings on from Speed, changed from
+# The speech menu's Speech to, five settings on from Speed, changed from
 # mains plus headphones to headphones and back to choosing, then saved with
 # EXIT. The simulator has no outputs; what is said is the test.
 def speechout():
     d = main_screen(0, 0, 'A-13')
     d += ['1000 KEY DOWN 2a', '1050 KEY DOWN 22', '1150 KEY UP 22', '1200 KEY UP 2a',
           '2500 KNOB 0 1', '4000 KNOB 0 1', '5500 KNOB 0 1', '7000 KNOB 0 1',
-          '8500 KEY DOWN 31', '8600 KEY UP 31',
-          '9500 KNOB 0 1',
-          '10500 KEY DOWN 31', '10600 KEY UP 31',
-          '11500 KEY DOWN 22', '11600 KEY UP 22',
-          '13500 VALUE']
-    write('speechout', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 65',
-                           'Voice Adult Male 1', 'Volume 50',
+          '8500 KNOB 0 1',
+          '10000 KEY DOWN 31', '10100 KEY UP 31',
+          '11000 KNOB 0 1',
+          '12000 KEY DOWN 31', '12100 KEY UP 31',
+          '13000 KEY DOWN 22', '13100 KEY UP 22',
+          '15000 VALUE']
+    write('speechout', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50',
+                           'Voice Sandro', 'Accent American', 'Volume 50',
                            'Speech to mains plus headphones', 'mains plus headphones',
                            'headphones', 'Speech to', 'Settings saved | top screen'])
+
+# The speech menu's Voice and Accent: each changed and said in what it was
+# changed to, the accent's list stopping at its first, then saved with EXIT.
+def voices():
+    d = main_screen(0, 0, 'A-13')
+    d += ['1000 KEY DOWN 2a', '1050 KEY DOWN 22', '1150 KEY UP 22', '1200 KEY UP 2a',
+          '2500 KNOB 0 1', '4000 KNOB 0 1', '5500 KEY DOWN 31', '5600 KEY UP 31',
+          '6500 KNOB 0 1', '7500 KNOB 0 1', '8500 KEY DOWN 31', '8600 KEY UP 31',
+          '9500 KNOB 0 1', '11000 KEY DOWN 31', '11100 KEY UP 31',
+          '12000 KNOB 0 1', '13000 KNOB 0 -1',
+          '15000 KEY DOWN 22', '15100 KEY UP 22', '17000 VALUE']
+    write('voices', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50',
+                        'Voice Sandro', 'Sandro', 'Ricishay Max 3', 'Male 1', 'Voice',
+                        'Accent American', 'American', 'British', 'American',
+                        'Settings saved | top screen'])
 
 # CUE mode, SHIFT and pad 3, page 9, as LOG002 drew it: its title twice,
 # shadow and face, a C and an M either side of the balance bar, and NAME.
@@ -2263,6 +2279,7 @@ shiftpad()
 protect()
 knobwait()
 speechout()
+voices()
 cuemix()
 djmode()
 djpattern()

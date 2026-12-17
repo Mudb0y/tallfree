@@ -70,6 +70,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "device.h"
+#include "say.h"
 
 int  sh_open(const char *path, int mode);
 int  sh_write(int fd, const void *buf, int len);
@@ -691,7 +692,7 @@ uint32_t device_ticks(void)
     return ticks;
 }
 
-#define RING 16384u
+#define RING 32768u
 static int16_t ring[RING];
 static volatile uint32_t ring_wr, ring_rd;
 static uint32_t play_acc, flushes;
@@ -745,7 +746,7 @@ static void play_one_ms(void)
 {
     if (held)
         return;
-    play_acc += 11025;
+    play_acc += SPEECH_RATE;
     while (play_acc >= 1000 && ring_rd < ring_wr) {
         if (nbuffered == sizeof played / sizeof played[0])
             played_flush();

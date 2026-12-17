@@ -6,11 +6,14 @@
    SEMIHOST decides which at build time. */
 
 #include <errno.h>
+#include <fcntl.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/times.h>
+#include "romfs.h"
 
 extern char __heap_start[], __heap_end[];
 
@@ -146,55 +149,56 @@ __attribute__((noreturn)) void _exit(int code)
 
 int _read(int fd, char *buf, int len)
 {
-    (void)fd;
-    (void)buf;
-    (void)len;
-    return 0;
+    return fd >= ROM_FD ? rom_read(fd, buf, len) : 0;
 }
 
 int _open(const char *path, int flags, int mode)
 {
-    (void)path;
-    (void)flags;
+    int fd = (flags & O_ACCMODE) == O_RDONLY ? rom_open(path) : -1;
+
     (void)mode;
-    errno = ENOENT;
-    return -1;
+    if (fd < 0)
+        errno = ENOENT;
+    return fd;
 }
 
 int _close(int fd)
 {
-    (void)fd;
-    return -1;
+    return rom_close(fd);
 }
 
 int _lseek(int fd, int off, int whence)
 {
-    (void)fd;
-    (void)off;
-    (void)whence;
-    return 0;
+    return fd >= ROM_FD ? (int)rom_seek(fd, off, whence) : 0;
 }
 
 int _fstat(int fd, struct stat *st)
 {
-    (void)fd;
+    long size = rom_size(fd);
+
     memset(st, 0, sizeof *st);
-    st->st_mode = S_IFCHR;
+    st->st_mode = size < 0 ? S_IFCHR : S_IFREG;
+    st->st_size = size < 0 ? 0 : size;
     return 0;
 }
 
 int _stat(const char *path, struct stat *st)
 {
-    (void)path;
-    (void)st;
-    errno = ENOENT;
-    return -1;
+    long size = rom_stat(path);
+
+    if (size == -1) {
+        errno = ENOENT;
+        return -1;
+    }
+    memset(st, 0, sizeof *st);
+    st->st_mode = size < 0 ? S_IFDIR : S_IFREG;
+    st->st_size = size < 0 ? 0 : size;
+    return 0;
 }
 
 int _isatty(int fd)
 {
-    (void)fd;
-    return 1;
+    return fd < ROM_FD;
 }
 
 int _kill(int pid, int sig)

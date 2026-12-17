@@ -1,0 +1,25 @@
+# The speech menu's Voice list, in order: an eSpeak voice variant's file name,
+# a colon, and how the menu says it. The first is the one a new card starts on.
+# Every file in data/voices/!v not named here follows, alphabetically, then
+# the ones that use eSpeak's Klatt synthesiser, which sound more pinched.
+sandro: Sandro
+RicishayMax3: Ricishay Max 3
+m1: Male 1
+max: Max
+rob: Rob
+: Plain
+Gene: Gene
+m8: Male 8
+m2: Male 2
+m3: Male 3
+m4: Male 4
+m5: Male 5
+m6: Male 6
+m7: Male 7
+f1: Female 1
+f2: Female 2
+f3: Female 3
+f4: Female 4
+f5: Female 5
+whisper: Whisper
+whisperf: Whisper, female

@@ -8,8 +8,6 @@
      #mode M     screen reading: changed (the default), all, or off
      #settle N   ms without a change before speaking what changed; 40
      #frame N    samples per synthesised buffer; 512
-     #dict on    the engine's abbreviation dictionary, off by default: with
-                 it, SD-CARD is "South Dakota card"
      #log on     the log, the draw log and any fault's record to the card,
                  in a folder of their own each start, off by default
      #wait N     the next line is said N ms after the one before it started,
@@ -27,8 +25,7 @@
 
    Speech is a batch of phrases said in turn. A new batch, from the screen or
    the script, cuts off the old one: what is queued to play is dropped at
-   once, and the rest of the phrase being synthesised is thrown away as it
-   arrives, since the engine cannot abandon an utterance it has begun. */
+   once, and the phrase being synthesised is abandoned at its next buffer. */
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -38,7 +35,7 @@
 #include "device.h"
 #include "say.h"
 
-static int mode = SCREEN_CHANGED, settle_ms = 40, frame = 512, slots, rxprobe, dictionary,
+static int mode = SCREEN_CHANGED, settle_ms = 40, frame = 512, slots, rxprobe,
     volume = 50;
 int card_log;
 
@@ -364,8 +361,6 @@ static void configure(char *text)
             settle_ms = atoi(line + 8);
         else if (strncmp(line, "#frame ", 7) == 0)
             frame = atoi(line + 7);
-        else if (strcmp(line, "#dict on") == 0)
-            dictionary = 1;
         else if (strcmp(line, "#log on") == 0)
             card_log = 1;
         else if (strncmp(line, "#wait ", 6) == 0)
@@ -428,8 +423,10 @@ static void cut(void)
     holding = 0;
     audio_hold(0);
     audio_flush();
-    if (synth_active)
+    if (synth_active) {
         discarding = 1;
+        speech_stop();
+    }
     batch_left = 0;
 }
 
@@ -489,18 +486,23 @@ static void release_when_ahead(void)
 
     if (!holding)
         return;
-    made_ms = (uint32_t)(phrase_samples * 1000u / 11025u);
+    made_ms = (uint32_t)(phrase_samples * 1000u / SPEECH_RATE);
     since_ms = TICKS_TO_MS(device_ticks() - t_first);
-    if (audio_pending() * 1000u / 11025u >= 150u && since_ms > 0 && made_ms * 10u >= since_ms * 12u) {
+    if (audio_pending() * 1000u / SPEECH_RATE >= 150u && since_ms > 0 && made_ms * 10u >= since_ms * 12u) {
         holding = 0;
         audio_hold(0);
         t_released = device_ticks();
     }
 }
 
+/* Every buffer is also a chance to see the phrase is no longer wanted: the
+   whole of it is made inside one speech_busy, so nothing else would look. */
 void target_audio(const short *s, size_t n)
 {
     if (discarding || !audio_hooked())
+        return;
+    service_poll();
+    if (discarding)
         return;
     if (phrase_samples == 0)
         t_first = device_ticks();
@@ -643,9 +645,9 @@ int target_main(void)
     if (speech_open(frame))
         return 1;
     /* The saved speech settings over TALLFREE.DEBUG's: speed, pitch, voice,
-       volume, the abbreviation dictionary, screen reading, and the output
-       when it is headphones. */
-    settings_load(volume, dictionary);
+       accent, volume, screen reading, and the output when it is
+       headphones. */
+    settings_load(volume);
     batch_one("ready");
 
     for (;;) {

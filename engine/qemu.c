@@ -1,5 +1,6 @@
-/* What only the comparison run needs: the sentence from in.txt, and its
-   samples to out.raw for compare.sh. */
+/* What only the comparison run needs, under QEMU and on the desktop: the
+   sentence from in.txt, and its
+   samples to out.raw for check.py. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -15,8 +16,8 @@ int  sh_read(int fd, void *buf, int len);
 int  sh_flen(int fd);
 uint32_t sys_heap_used(void);
 
-/* Samples go to out.raw as the engine makes them, for compare.sh to hold
-   against the desktop engine. Kept off the heap, which holds no more than
+/* Samples go to out.raw as the engine makes them, for check.py to hold
+   against the desktop's. Kept off the heap, which holds no more than
    the instrument's: a store of the whole utterance ran out seven seconds in. */
 static int out_fd = -1;
 static size_t nsamples;
@@ -61,12 +62,18 @@ int target_main(void)
         return 1;
     if (speech_open(FRAME))
         return 1;
-    /* "#param N V" lines at the head of in.txt set the engine's settings. */
-    while (strncmp(text, "#param ", 7) == 0) {
-        char *end;
-        int param = (int)strtol(text + 7, &end, 10);
-        int value = (int)strtol(end, &end, 10);
-        printf("param %d: %d, was %d\n", param, value, speech_param(param, value));
+    /* "#speed N", "#pitch N", "#voice N" and "#accent N" lines at the head of
+       in.txt set how it is said, the last two by their place in the lists. */
+    while (*text == '#') {
+        static const struct { const char *name; void (*set)(int); } knobs[] = {
+            { "#speed ", speech_speed }, { "#pitch ", speech_pitch },
+            { "#voice ", speech_voice }, { "#accent ", speech_accent },
+        };
+        size_t i;
+
+        for (i = 0; i < sizeof knobs / sizeof knobs[0]; i++)
+            if (strncmp(text, knobs[i].name, strlen(knobs[i].name)) == 0)
+                knobs[i].set(atoi(text + strlen(knobs[i].name)));
         text = strchr(text, '\n');
         text = text ? text + 1 : "";
     }

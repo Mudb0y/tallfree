@@ -8,7 +8,7 @@
    sends back to the recorder, so it mixes with the instrument instead of
    replacing it and stays out of samples.
 
-   The engine speaks at 11025 Hz into a ring, and the interrupt raises it to
+   The engine speaks at 22050 Hz into a ring, and the interrupt raises it to
    48000 by linear interpolation as it takes from the ring, so playback starts
    with the first buffer synthesised rather than the last. Running dry is
    silence until more arrives, not a jump. */
@@ -21,6 +21,7 @@
 #include <math.h>
 #include "kernel.h"
 #include "device.h"
+#include "say.h"
 
 typedef int (*open_fn) (const char *path, int mode);
 typedef int (*read_fn) (int h, void *buf, int len);
@@ -46,7 +47,7 @@ typedef int (*stat_fn)(const char *path, void *info);
 
 #define SAMPLES 64u
 #define SLOTS   16u
-#define STEP    ((uint32_t)((11025ull << 16) / 48000u))
+#define STEP    ((uint32_t)(((uint64_t)SPEECH_RATE << 16) / 48000u))
 
 const char *sys_log(size_t *len);
 void sys_log_reset(void);
@@ -170,7 +171,7 @@ const char *read_text(const char *path)
 static volatile uint32_t g_ticks, g_hooked, g_probe;
 static void (*orig_isr)(void);
 
-#define RING 16384u                          /* 1.49 s at 11025 Hz */
+#define RING 32768u                          /* 1.49 s at 22050 Hz */
 static int16_t ring[RING];
 static volatile uint32_t ring_wr;            /* samples ever written */
 static volatile uint32_t ring_rd;            /* samples ever passed */

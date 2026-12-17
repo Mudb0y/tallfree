@@ -5,7 +5,7 @@
 
 ENTRY(engine_start)
 
-STACK_SIZE = 64K;
+STACK_SIZE = 128K;
 
 SECTIONS
 {

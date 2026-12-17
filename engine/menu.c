@@ -1,6 +1,10 @@
-/* The speech settings: speed, pitch, voice, volume, where the speech goes,
-   abbreviations, screen reading and the knob wait, kept on the eMMC as
+/* The speech settings: speed, pitch, voice, accent, volume, where the speech
+   goes, screen reading and the knob wait, kept on the eMMC as
    B:/TALLFREE.CFG.
+
+   Voice and accent are separate, so any voice speaks in any accent, and each
+   says its own name as it is turned to. They are saved by name, not number,
+   so a voice added to the list later does not move anybody's choice.
 
    Speech to is mains plus headphones, line 3 words 14 and 15 as always,
    which reach both, or headphones,
@@ -36,54 +40,46 @@
 
 int screen_say_text(const char *text);
 
-enum { SPEED, PITCH, VOICE, VOLUME, OUTPUT, ABBREVIATIONS, READING, KNOB_WAIT, SETTINGS };
-
-static const char *const voices[8] = {
-    "Adult Male 1", "Adult Female 1", "Child 1", "Adult Male 2",
-    "Adult Male 3", "Adult Female 2", "Elderly Female 1", "Elderly Male 1",
-};
+enum { SPEED, PITCH, VOICE, ACCENT, VOLUME, OUTPUT, READING, KNOB_WAIT, SETTINGS };
 
 static struct {
     const char *name, *key;
     int min, max, step, value;
 } settings[SETTINGS] = {
     { "Speed", "speed", 0, 250, 5, 50 },
-    { "Pitch", "pitch", 0, 100, 5, 65 },
-    { "Voice", "voice", 1, 8, 1, 1 },
+    { "Pitch", "pitch", 0, 100, 5, 50 },
+    /* Their ends are the lists', set in settings_load. */
+    { "Voice", "voice", 0, 0, 1, 0 },
+    { "Accent", "accent", 0, 0, 1, 0 },
     /* Never silent: a menu turned down to nothing could not be found again. */
     { "Volume", "volume", 10, 100, 5, 50 },
     { "Speech to", "output", 0, 1, 1, 0 },
-    { "Abbreviations", "abbreviations", 0, 1, 1, 0 },
     { "Screen reading", "reading", 0, 1, 1, 1 },
     { "Knob wait", "knobwait", 0, 2000, 100, 1200 },
 };
 
 static int current, editing, open_now;
 
-/* eci.h's numbers: pitch baseline 2, speed 6; eciDictionary 3, inverted. */
 static void apply(int which)
 {
     switch (which) {
     case SPEED:
-        speech_voice_set(6, settings[SPEED].value);
+        speech_speed(settings[SPEED].value);
         break;
     case PITCH:
-        speech_voice_set(2, settings[PITCH].value);
+        speech_pitch(settings[PITCH].value);
         break;
     case VOICE:
-        /* A preset brings its own pitch; the speed stays the reader's. */
         speech_voice(settings[VOICE].value);
-        settings[PITCH].value = speech_voice_get(2);
-        speech_voice_set(6, settings[SPEED].value);
+        break;
+    case ACCENT:
+        speech_accent(settings[ACCENT].value);
         break;
     case VOLUME:
         target_volume((uint32_t)settings[VOLUME].value);
         break;
     case OUTPUT:
         target_output(settings[OUTPUT].value ? 8 : 14);
-        break;
-    case ABBREVIATIONS:
-        speech_param(3, settings[ABBREVIATIONS].value ? 0 : 1);
         break;
     case READING:
         screen_mute(!settings[READING].value);
@@ -99,10 +95,12 @@ static void value_text(int which, char *out, size_t cap)
     int v = settings[which].value;
 
     if (which == VOICE)
-        snprintf(out, cap, "%s", voices[(v - 1) & 7]);
+        snprintf(out, cap, "%s", say_voices[v].name);
+    else if (which == ACCENT)
+        snprintf(out, cap, "%s", say_accents[v].name);
     else if (which == OUTPUT)
         snprintf(out, cap, "%s", v ? "headphones" : "mains plus headphones");
-    else if (which == ABBREVIATIONS || which == READING)
+    else if (which == READING)
         snprintf(out, cap, "%s", v ? "on" : "off");
     else if (which == KNOB_WAIT)
         snprintf(out, cap, "%d milliseconds", v);
@@ -119,34 +117,67 @@ static void say_setting(int which)
     screen_say_text(text);
 }
 
+/* The list a setting picks from, or NULL for a number. */
+static const struct say_choice *choices(int which)
+{
+    return which == VOICE ? say_voices : which == ACCENT ? say_accents : NULL;
+}
+
+/* eSpeak's own voice, with no variant, has no file of its own to be named. */
+static const char *key_of(const struct say_choice *c)
+{
+    return *c->key ? c->key : "plain";
+}
+
 static void save(void)
 {
-    char text[256];
+    char text[512];
     size_t n = 0;
     int i;
 
-    for (i = 0; i < SETTINGS; i++)
-        n += (size_t)snprintf(text + n, sizeof text - n, "%s %d\n",
-                              settings[i].key, settings[i].value);
+    for (i = 0; i < SETTINGS; i++) {
+        const struct say_choice *list = choices(i);
+
+        if (list != NULL)
+            n += (size_t)snprintf(text + n, sizeof text - n, "%s %s\n", settings[i].key,
+                                  key_of(&list[settings[i].value]));
+        else
+            n += (size_t)snprintf(text + n, sizeof text - n, "%s %d\n",
+                                  settings[i].key, settings[i].value);
+    }
     write_file("B:/TALLFREE.CFG", text, n);
 }
 
-/* Saved settings, if any, over the defaults and whatever TALLFREE.DEBUG set;
-   the voice first, since it brings a pitch of its own. */
-void settings_load(int volume, int abbreviations)
+/* The number in which's list of the name at t, up to the line's end, or -1. */
+static int chosen(int which, const char *t)
 {
-    const char *t = read_text("B:/TALLFREE.CFG");
+    const struct say_choice *list = choices(which);
+    size_t n = strcspn(t, "\r\n");
     int i;
 
+    for (i = 0; i <= settings[which].max; i++)
+        if (strlen(key_of(&list[i])) == n && strncmp(key_of(&list[i]), t, n) == 0)
+            return i;
+    return -1;
+}
+
+/* Saved settings, if any, over the defaults and whatever TALLFREE.DEBUG set.
+   A file with no accent in it is from when the voice was OpenEVV: its voice
+   is a number and its pitch another scale's, so neither is taken. */
+void settings_load(int volume)
+{
+    const char *t = read_text("B:/TALLFREE.CFG");
+    int ours = t != NULL && strstr(t, "accent ") != NULL, i;
+
+    settings[VOICE].max = say_voices_count - 1;
+    settings[ACCENT].max = say_accents_count - 1;
     settings[VOLUME].value = volume;
-    settings[ABBREVIATIONS].value = abbreviations;
-    settings[SPEED].value = speech_voice_get(6);
-    settings[PITCH].value = speech_voice_get(2);
     while (t != NULL && *t) {
         for (i = 0; i < SETTINGS; i++) {
             size_t k = strlen(settings[i].key);
-            if (strncmp(t, settings[i].key, k) == 0 && t[k] == ' ') {
-                int v = atoi(t + k + 1);
+            if (strncmp(t, settings[i].key, k) == 0 && t[k] == ' '
+                && (ours || (i != VOICE && i != PITCH))) {
+                int v = choices(i) != NULL ? chosen(i, t + k + 1) : atoi(t + k + 1);
                 if (v >= settings[i].min && v <= settings[i].max)
                     settings[i].value = v;
             }
@@ -155,19 +186,14 @@ void settings_load(int volume, int abbreviations)
         if (t != NULL)
             t++;
     }
-    if (settings[VOICE].value != 1) {
-        int pitch = settings[PITCH].value;
-        apply(VOICE);
-        settings[PITCH].value = pitch;
-    }
     for (i = 0; i < SETTINGS; i++)
-        if (i != VOICE && (i != OUTPUT || settings[OUTPUT].value))
+        if (i != OUTPUT || settings[OUTPUT].value)
             apply(i);
-    printf("settings: speed %d, pitch %d, voice %d, volume %d, output %d, abbreviations %d, "
+    printf("settings: speed %d, pitch %d, voice %s, accent %s, volume %d, output %d, "
            "reading %d, knob wait %d\n",
-           settings[SPEED].value, settings[PITCH].value, settings[VOICE].value,
-           settings[VOLUME].value, settings[OUTPUT].value, settings[ABBREVIATIONS].value,
-           settings[READING].value, settings[KNOB_WAIT].value);
+           settings[SPEED].value, settings[PITCH].value, say_voices[settings[VOICE].value].name,
+           say_accents[settings[ACCENT].value].name, settings[VOLUME].value,
+           settings[OUTPUT].value, settings[READING].value, settings[KNOB_WAIT].value);
 }
 
 int menu_is_open(void)

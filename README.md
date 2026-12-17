@@ -4,9 +4,9 @@ Tallfree is a screen reader for the Roland SP-404MKII. It's modified firmware
 that reads the screen aloud, so a blind musician can get at the menus,
 settings and sample names that are otherwise locked behind the display.
 
-The voice is [OpenEVV](https://github.com/Mudb0y/openevv), a reimplementation
-of IBM's Embedded ViaVoice, running on the SP itself. If you've used
-Eloquence, it will sound familiar.
+The voice is [eSpeak NG](https://github.com/espeak-ng/espeak-ng), running on
+the SP itself, with over a hundred voices and eight English accents to pick
+from.
 
 Tallfree isn't made or supported by Roland. You install it at your own risk,
 but you can always go back to Roland's firmware; see below.
@@ -68,9 +68,13 @@ isn't recorded when you sample or resample.
 ## Speech settings
 
 Hold SHIFT and press EXIT on any screen. Turn VALUE to choose Speed, Pitch,
-Voice, Volume, Speech to, Abbreviations, Screen reading or Knob wait, press
-VALUE to edit it, turn to change it, and press again when you're done. EXIT
-saves and closes. The settings are kept on the SP.
+Voice, Accent, Volume, Speech to, Screen reading or Knob wait, press VALUE to
+edit it, turn to change it, and press again when you're done. EXIT saves and
+closes. The settings are kept on the SP.
+
+Any voice can speak in any accent, and each one says its own name as you turn
+to it. The accents are American, British, Received Pronunciation, Scottish,
+Lancaster, West Midlands, Caribbean and New York.
 
 Speech to is mains plus headphones or headphones. On mains plus headphones,
 speech comes out of LINE OUT and PHONES with everything else. On headphones,
@@ -138,19 +142,17 @@ touch the part of the SP that runs it, so this always works.
 
 ## Building
 
-OpenEVV is a git submodule, pinned to the version the engine was tested with.
-The rest builds in Nix shells:
+eSpeak NG is a git submodule, pinned to the version the engine was tested
+with. The rest builds in a Nix shell:
 
     git submodule update --init
     cd engine
-    (cd openevv && nix develop -c make RULES=bytecode build/evv)
-    nix develop .. -c make lib device sims check
+    nix develop .. -c make device sims check
 
-The third line builds the desktop OpenEVV for `make check` to compare
-against. `make device` writes `engine/build/TALLFREE.BIN`, `make sims` runs
-the screen reader against recorded screens under QEMU, and `make check` makes
-sure the engine's speech matches the desktop OpenEVV's sample for sample,
-with no more memory than the SP has.
+`make device` writes `engine/build/TALLFREE.BIN`, `make sims` runs the screen
+reader against recorded screens under QEMU, and `make check` makes sure the
+engine's speech matches the same code built for your computer, with no more
+memory than the SP has.
 
 To build the firmware, put `SP404MKII_APP1.bin` from Roland's 5.52 system
 program in `firmware/` and run `python3 image/make_image.py`. With
@@ -161,7 +163,7 @@ release zip. `CLAUDE.md` explains how it all fits together.
 
 Tallfree's code is under the MIT licence in `LICENSE`. The release zips
 contain Roland's system program, which belongs to Roland.
-`TALLFREE.BIN` includes OpenEVV, under the MIT licence, and IBM's language
-data, under the terms in [OpenEVV's
-NOTICE](https://github.com/Mudb0y/openevv/blob/main/NOTICE). Roland and SP-404
+`TALLFREE.BIN` includes eSpeak NG, which is under the GNU General Public
+License, version 3 or later, so that file as a whole is under the GPL too; its
+source is this repository and the eSpeak NG submodule. Roland and SP-404
 are trademarks of Roland Corporation.

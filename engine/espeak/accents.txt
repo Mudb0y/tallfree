@@ -1,0 +1,10 @@
+# The speech menu's Accent list, in order: the file in data/lang/gmw, a colon,
+# and how the menu says it. The first is the one a new card starts on.
+en-US: American
+en: British
+en-GB-x-rp: Received Pronunciation
+en-GB-scotland: Scottish
+en-GB-x-gbclan: Lancaster
+en-GB-x-gbcwmd: West Midlands
+en-029: Caribbean
+en-US-nyc: New York
