@@ -20,8 +20,8 @@ BUILD   := build
 ARCH    := -mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16
 CFLAGS  := $(ARCH) -O2 -std=gnu99 -Wall -Wno-attributes -fsigned-char -ffp-contract=off \
            -ffunction-sections -fdata-sections
-LDFLAGS := $(ARCH) -nostartfiles --specs=nano.specs -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
-           -Wl,-Map=$(BUILD)/$*.map
+LDFLAGS = $(ARCH) -nostartfiles --specs=nano.specs -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
+           -Wl,-Map=$(@:.elf=.map)
 
 # eSpeak NG's own source files, less the compilers of its data, threads,
 # sound cards and MBROLA. The
