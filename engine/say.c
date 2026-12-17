@@ -124,6 +124,9 @@ int speech_open(int frame_samples)
         printf("engine: no speech data\n");
         return -1;
     }
+    /* A breathy voice has noise in it, which eSpeak seeds from the clock. From
+       one seed it is the same noise every time, so check.py can compare it. */
+    espeak_ng_SetRandSeed(1);
     if (espeak_ng_InitializeOutput(ENOUTPUT_MODE_SYNCHRONOUS, 0, NULL) != ENS_OK) {
         printf("engine: output buffer refused\n");
         return -1;
