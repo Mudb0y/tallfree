@@ -1,10 +1,10 @@
 top screen
 Speech settings | Speed 50
 Pitch 50
-Voice Sandro
+Voice Default
+Default
 Sandro
 Ricishay Max 3
-Male 1
 Voice
 Accent American
 American

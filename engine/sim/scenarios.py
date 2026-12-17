@@ -1846,7 +1846,7 @@ def speechout():
           '13000 KEY DOWN 22', '13100 KEY UP 22',
           '15000 VALUE']
     write('speechout', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50',
-                           'Voice Sandro', 'Accent American', 'Volume 50',
+                           'Voice Default', 'Accent American', 'Volume 50',
                            'Speech to mains plus headphones', 'mains plus headphones',
                            'headphones', 'Speech to', 'Settings saved | top screen'])
 
@@ -1861,7 +1861,7 @@ def voices():
           '12000 KNOB 0 1', '13000 KNOB 0 -1',
           '15000 KEY DOWN 22', '15100 KEY UP 22', '17000 VALUE']
     write('voices', d, ['top screen', 'Speech settings | Speed 50', 'Pitch 50',
-                        'Voice Sandro', 'Sandro', 'Ricishay Max 3', 'Male 1', 'Voice',
+                        'Voice Default', 'Default', 'Sandro', 'Ricishay Max 3', 'Voice',
                         'Accent American', 'American', 'British', 'American',
                         'Settings saved | top screen'])
 
