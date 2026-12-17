@@ -1,0 +1,10 @@
+top screen
+DJ mode | channel 1 level 79 | channel 2 level 79 | fade centre | cue mix centre | EXIT | channel 1 BPM 80.0 | channel 1 sync on | channel 2 BPM 72.0 | channel 1 speed 100.0% | channel 2 speed 100.0%
+channel 1 sync off
+channel 1 BPM 81.2
+channel 1 sync on
+channel 2 BPM 72.4
+channel 1 master | channel 2 sync on | channel 2 BPM 80.0
+channel 2 sync off | channel 2 BPM 72.4
+channel 2 STOP
+channel 2 BPM 72.4

@@ -20,8 +20,8 @@ but you can always go back to Roland's firmware; see below.
 - Tabbed pages announce the tab. A dialog is read on its own, then its
   selected button, and when it closes you hear where it left you.
 - On the main screen, which Roland calls the top screen, you hear "top screen"
-  when you get there, and a bank change is its letter, on every screen. Pads
-  are silent wherever they play a sound, and named on screens where you pick
+  when you get there. A bank change usually says the bank letter. Pads are
+  silent wherever they play a sound, and named on screens where you pick
   one, such as sampling, export or delete. In chromatic mode the grid of
   semitone offsets isn't read.
 - Holding SHIFT and pressing a pad opens what's printed above it, such as
@@ -46,6 +46,8 @@ but you can always go back to Roland's firmware; see below.
   seconds, so you can scroll through a folder hearing the previews. Folders
   are read straight away, and the entry that goes back up is "parent folder".
 - In TR-REC, each pad you press says the step it sets, such as "step 5 on".
+- The looper reads its state and settings. Hold SHIFT to hear the other
+  settings. SKIP BACK says how many seconds it captured.
 - CUE MIX, the headphones' balance that CTRL 3 sets in CUE mode (SHIFT and
   pad 3) and DJ mode, is read like a pan knob: "cue" all the way to C,
   "main" all the way to M, "centre" in the middle, and in between how far
@@ -85,10 +87,10 @@ you turn.
 
 Two more things work with SHIFT and EXIT from any screen:
 
-- Hold SHIFT and hold EXIT for a second to turn speech off or on. It says
-  which, and doesn't save, so restarting the SP brings back whatever the
-  settings menu last saved.
-- Hold SHIFT and tap EXIT twice to read everything on the screen.
+- Hold SHIFT and EXIT together for a second, then release EXIT to turn
+  speech off or on. This lasts until you restart the SP. To change how
+  the SP starts up, edit Screen reading in the menu.
+- Hold SHIFT and tap EXIT twice within half a second to read the whole screen.
 
 ## What's different
 

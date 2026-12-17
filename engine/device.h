@@ -66,6 +66,7 @@ void screen_report(void);
 /* menu.c */
 enum { MENU_OPEN, MENU_CLOSE, MENU_PRESS, MENU_TURN, MENU_TOGGLE, MENU_SAY_ALL };
 void settings_load(int volume, int abbreviations);
+void settings_debug_output(int word);
 int  menu_is_open(void);
 int  menu_action(int action, int step);
 void screen_mute(int mute);

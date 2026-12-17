@@ -59,6 +59,15 @@ static struct {
 };
 
 static int current, editing, open_now;
+/* A long press changes the live value. Saving another setting later
+   must leave the startup preference alone. */
+static int saved_reading;
+
+void settings_debug_output(int word)
+{
+    if (!settings[OUTPUT].value)
+        target_output(word);
+}
 
 /* eci.h's numbers: pitch baseline 2, speed 6; eciDictionary 3, inverted. */
 static void apply(int which)
@@ -127,7 +136,7 @@ static void save(void)
 
     for (i = 0; i < SETTINGS; i++)
         n += (size_t)snprintf(text + n, sizeof text - n, "%s %d\n",
-                              settings[i].key, settings[i].value);
+                              settings[i].key, i == READING ? saved_reading : settings[i].value);
     write_file("B:/TALLFREE.CFG", text, n);
 }
 
@@ -155,6 +164,7 @@ void settings_load(int volume, int abbreviations)
         if (t != NULL)
             t++;
     }
+    saved_reading = settings[READING].value;
     if (settings[VOICE].value != 1) {
         int pitch = settings[PITCH].value;
         apply(VOICE);
@@ -228,6 +238,8 @@ int menu_action(int action, int step)
         if (s > settings[current].max)
             s = settings[current].max;
         settings[current].value = s;
+        if (current == READING)
+            saved_reading = s;
         apply(current);
         {
             char value[32];

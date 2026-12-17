@@ -1,0 +1,1 @@
+@owns ready | A script line that is still being said when VALUE unloads the engine. | speech off
