@@ -168,6 +168,13 @@ program in `firmware/` and run `python3 image/make_image.py`. With
 `SP404MKII_APP0.bin` there too, `python3 release/make_patcher.py` builds the
 patcher. `CLAUDE.md` explains how it all fits together.
 
+## Who makes it
+
+[Mudb0y](https://github.com/Mudb0y) created Tallfree and worked out how to make
+the SP-404MKII talk. [Izzie](https://github.com/izzieg-byte) has maintained it
+since December 2026. If something doesn't read right, please
+[open an issue](https://github.com/izzieg-byte/tallfree/issues).
+
 ## Licence
 
 Tallfree's code is under the MIT licence in `LICENSE`. The patcher
