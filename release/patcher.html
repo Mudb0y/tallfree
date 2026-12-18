@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<!-- The patcher's page. release/make_patcher.py fills in the line marked DATA;
+     on its own this file does nothing. Everything happens in the browser:
+     nothing is uploaded, and no part of Roland's firmware is in here. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tallfree patcher</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 1.1rem/1.5 system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem; }
+li { margin-bottom: .6rem; }
+input, button { font: inherit; padding: .6rem; max-width: 100%; }
+#status { min-height: 1.5em; font-weight: bold; }
+</style>
+</head>
+<body>
+<main>
+<h1>Tallfree patcher</h1>
+<p>Tallfree makes the Roland SP-404MKII talk. This page adds it to Roland's own
+firmware, which you download from Roland. It all happens on your computer, and
+nothing is uploaded.</p>
+<p>Tallfree isn't made or supported by Roland. You install it at your own risk.
+You can go back to Roland's firmware at any time.</p>
+
+<h2>1. Get Roland's firmware</h2>
+<p>Download <a href="https://www.roland.com/global/support/by_product/sp-404mk2/updates_drivers/">SP-404MKII
+System Program Ver.5.52 from Roland</a>. It has to be 5.52.</p>
+
+<h2>2. Choose the file</h2>
+<p id="help">Choose <code>sp404mk2_sys_v552.zip</code>. If your computer has
+already opened the zip, choose both files from its folder together:
+<code>SP404MKII_APP0.bin</code> and <code>SP404MKII_APP1.bin</code>.</p>
+<p><label for="files">Roland's firmware</label><br>
+<input type="file" id="files" multiple accept=".zip,.bin" aria-describedby="help"></p>
+<p id="status" role="status"></p>
+<p><button type="button" id="save" hidden>Save Tallfree</button></p>
+
+<h2>3. Put it on a card</h2>
+<ol>
+<li>Format an SD card of up to 32 GB as FAT32. This wipes the card. Don't just
+delete what's on it, because the SP can miss the update if you do.</li>
+<li>Open <code>tallfree-card.zip</code> and copy everything in it to the top of the card:
+two <code>.bin</code> files and a folder called <code>TALLFREE</code>.</li>
+</ol>
+
+<h2>4. Update the SP</h2>
+<ol>
+<li>With the SP off, put the card in. Hold SHIFT, switch on, let go, then press
+the VALUE knob.</li>
+<li>The update makes no sound. Wait at least three minutes, and don't switch
+off in the middle. When it has worked, the screen shows
+<code>APP0 UPDATER OK</code> and <code>APP1 UPDATER OK</code>. A phone app that
+reads text can check that for you.</li>
+<li>Switch off, then on again. You'll hear "ready".</li>
+<li>Delete the two <code>.bin</code> files from the card. Keep the
+<code>TALLFREE</code> folder.</li>
+</ol>
+<p>To go back, put Roland's two files on a freshly formatted card and do the
+same update.</p>
+
+<h2>Source and licence</h2>
+<p><a href="https://github.com/izzieg-byte/tallfree">Tallfree's source code is on
+GitHub</a>. Tallfree is under the MIT licence. Its speech engine includes
+eSpeak NG, so <code>TALLFREE.BIN</code> as a whole is under the GNU General
+Public License, version 3 or later.</p>
+</main>
+<script>
+"use strict";
+const DATA = null; /* DATA */
+
+/* SHA-256 by hand, since browsers only offer theirs to pages from https. */
+function sha256(bytes) {
+  const K = [], H = [];
+  for (let n = 2; K.length < 64; n++) {
+    let prime = true;
+    for (let i = 2; i * i <= n; i++) if (n % i === 0) { prime = false; break; }
+    if (!prime) continue;
+    const frac = x => ((x - Math.floor(x)) * 4294967296) | 0;
+    if (H.length < 8) H.push(frac(Math.sqrt(n)));
+    K.push(frac(Math.cbrt(n)));
+  }
+  const size = ((bytes.length + 72) >> 6) << 6, m = new Uint8Array(size);
+  m.set(bytes); m[bytes.length] = 0x80;
+  const view = new DataView(m.buffer), w = new Int32Array(64);
+  view.setUint32(size - 8, Math.floor(bytes.length / 536870912));
+  view.setUint32(size - 4, (bytes.length << 3) >>> 0);
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let p = 0; p < size; p += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getInt32(p + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15], b = w[i - 2];
+      w[i] = w[i - 16] + (r(a, 7) ^ r(a, 18) ^ (a >>> 3)) + w[i - 7] + (r(b, 17) ^ r(b, 19) ^ (b >>> 10));
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const u = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t) | 0; d = c; c = b; b = a; a = (t + u) | 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((x, i) => { H[i] = (H[i] + x) | 0; });
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+function fromBase64(s) {
+  const t = atob(s), out = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i);
+  return out;
+}
+
+const baseName = path => path.split("/").pop().toLowerCase();
+
+/* The files in a zip, found through the directory at its end. */
+async function unzip(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), out = {};
+  let end = bytes.length - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) return out;
+  let p = v.getUint32(end + 16, true);
+  for (let n = v.getUint16(end + 10, true); n > 0 && v.getUint32(p, true) === 0x02014b50; n--) {
+    const method = v.getUint16(p + 10, true), packed = v.getUint32(p + 20, true);
+    const nameLen = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+    const name = baseName(new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen)));
+    if (DATA.roland[name]) {
+      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+      const body = bytes.subarray(from, from + packed);
+      out[name] = method === 0 ? body : new Uint8Array(await new Response(
+        new Blob([body]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    }
+    p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+
+/* Roland's APP1 with Tallfree's few bytes written over, padded with the 0xFF
+   of blank flash, and the boot loader put after it. */
+function patch(app1) {
+  const loader = fromBase64(DATA.loader), out = new Uint8Array(DATA.loaderAt + loader.length);
+  out.fill(0xff);
+  out.set(app1);
+  for (const [at, value] of DATA.edits) out[at] = value;
+  out.set(loader, DATA.loaderAt);
+  return out;
+}
+
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
+  return n;
+});
+function crc32(b) {
+  let c = -1;
+  for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ -1) >>> 0;
+}
+
+/* A zip with its files stored as they are, laid out as the card. */
+function zip(files) {
+  const parts = [], directory = [];
+  let at = 0, directorySize = 0;
+  for (const [name, body] of files) {
+    const n = new TextEncoder().encode(name), common = new DataView(new ArrayBuffer(26));
+    common.setUint16(0, 20, true);
+    common.setUint16(8, DATA.date, true);
+    common.setUint32(10, crc32(body), true);
+    common.setUint32(14, body.length, true);
+    common.setUint32(18, body.length, true);
+    common.setUint16(22, n.length, true);
+    const head = new Uint8Array(30), entry = new Uint8Array(46);
+    head.set([0x50, 0x4b, 3, 4]); head.set(new Uint8Array(common.buffer), 4);
+    entry.set([0x50, 0x4b, 1, 2, 20, 0]); entry.set(new Uint8Array(common.buffer), 6);
+    const e = new DataView(entry.buffer);
+    e.setUint32(38, name.endsWith("/") ? 0x10 : 0, true);
+    e.setUint32(42, at, true);
+    parts.push(head, n, body); directory.push(entry, n);
+    at += 30 + n.length + body.length; directorySize += 46 + n.length;
+  }
+  const end = new Uint8Array(22), v = new DataView(end.buffer);
+  end.set([0x50, 0x4b, 5, 6]);
+  v.setUint16(8, files.length, true); v.setUint16(10, files.length, true);
+  v.setUint32(12, directorySize, true); v.setUint32(16, at, true);
+  return new Blob([...parts, ...directory, end], { type: "application/zip" });
+}
+
+/* Takes [name, bytes] pairs and answers the card's zip, or throws an Error
+   whose message is for the person. The SP's updater checks nothing, so
+   everything is checked here: what comes in and what goes out. */
+async function build(inputs) {
+  const found = {};
+  for (const [name, bytes] of inputs) {
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) Object.assign(found, await unzip(bytes));
+    else if (DATA.roland[baseName(name)]) found[baseName(name)] = bytes;
+  }
+  const wanted = Object.keys(DATA.roland), missing = wanted.filter(n => !found[n]);
+  if (missing.length === wanted.length)
+    throw new Error("Roland's firmware isn't in that. Choose sp404mk2_sys_v552.zip, or both .bin files from inside it.");
+  if (missing.length)
+    throw new Error("One file is missing: " + missing[0].slice(0, -4).toUpperCase() +
+                    ".bin. Choose both .bin files together.");
+  for (const n of wanted)
+    if (sha256(found[n]) !== DATA.roland[n])
+      throw new Error("That isn't Roland's Ver.5.52, or the download is damaged. Download 5.52 again from Roland and choose that.");
+  const app1 = patch(found["sp404mkii_app1.bin"]), engine = fromBase64(DATA.engine);
+  if (sha256(app1) !== DATA.app1Sha || sha256(engine) !== DATA.engineSha)
+    throw new Error("The patched firmware came out wrong, so it wasn't saved. Download this page again and retry.");
+  return zip([["SP404MKII_APP0.bin", found["sp404mkii_app0.bin"]], ["SP404MKII_APP1.bin", app1],
+              ["TALLFREE/", new Uint8Array(0)], ["TALLFREE/TALLFREE.BIN", engine]]);
+}
+
+if (typeof document !== "undefined") {
+  const files = document.getElementById("files"), status = document.getElementById("status"),
+        save = document.getElementById("save");
+  let url = null, turn = 0;
+  files.addEventListener("change", async () => {
+    const mine = ++turn;
+    save.hidden = true;
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    if (!files.files.length) { status.textContent = ""; return; }
+    status.textContent = "Working.";
+    await new Promise(done => setTimeout(done, 50));
+    try {
+      const inputs = [];
+      for (const f of files.files) inputs.push([f.name, new Uint8Array(await f.arrayBuffer())]);
+      const card = await build(inputs);
+      if (mine !== turn) return;
+      url = URL.createObjectURL(card);
+      save.hidden = false;
+      status.textContent = "Done, and checked. Press Save Tallfree.";
+    } catch (e) {
+      if (mine !== turn) return;
+      status.textContent = e instanceof Error && e.constructor === Error ? e.message
+        : "Your browser couldn't open that file. Update the browser, or open the zip yourself and choose both .bin files.";
+    }
+  });
+  save.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = url; a.download = "tallfree-card.zip";
+    document.body.append(a); a.click(); a.remove();
+    status.textContent = "Saved as tallfree-card.zip. Step 3 is next.";
+  });
+}
+</script>
+</body>
+</html>

@@ -107,15 +107,20 @@ long as Roland's. **Only SBS Long is shorter, about 33 seconds instead of
 
 ## Installing
 
-You need an SD card of up to 32 GB and a computer. Each release is a zip laid
-out the way the card should be: Tallfree's firmware, `SP404MKII_APP1.bin`;
-Roland's own `SP404MKII_APP0.bin` from the same system program, unchanged, so
-the update brings the whole SP to 5.52 as Roland's update would; and the
-speech engine, `TALLFREE.BIN`, in a folder called `TALLFREE`.
+You need an SD card of up to 32 GB, a computer, and Roland's own firmware,
+which you download from Roland. Tallfree comes as a patcher, a web page called
+`tallfree-patcher.html`. It takes Roland's System Program Ver.5.52 and makes a
+zip laid out the way the card should be: Tallfree's firmware,
+`SP404MKII_APP1.bin`; Roland's `SP404MKII_APP0.bin`, unchanged, so the update
+brings the whole SP to 5.52 as Roland's update would; and the speech engine,
+`TALLFREE.BIN`, in a folder called `TALLFREE`. It works on your computer and
+uploads nothing.
 
-1. Format the card as FAT32. Use a freshly formatted card: old deleted files
-   can stop the SP finding the update.
-2. Unzip everything onto the top of the card, keeping the `TALLFREE` folder.
+1. Open `tallfree-patcher.html` in a browser, choose Roland's
+   `sp404mk2_sys_v552.zip`, and save `tallfree-card.zip`.
+2. Format the card as FAT32, then unzip everything onto the top of it, keeping
+   the `TALLFREE` folder. Use a freshly formatted card: old deleted files can
+   stop the SP finding the update.
 3. With the SP off, put the card in, hold SHIFT, switch on and press the VALUE
    knob. The update makes no sound. When it has worked, the screen shows
    `APP0 UPDATER OK` and `APP1 UPDATER OK`; check that with a phone app that
@@ -141,8 +146,8 @@ If the SP won't start after an engine update, put an empty file called
 `NOENGINE` in the `TALLFREE` folder, and it will start without the engine.
 
 To go back to Roland's firmware, download the system program from Roland's
-website and install it the same way as in steps 1 to 3. The updater can't
-touch the part of the SP that runs it, so this always works.
+website, put its two `.bin` files on the top of a freshly formatted card, and
+follow step 3 above. The updater can't touch the part of the SP that runs it, so this always works.
 
 ## Building
 
@@ -160,13 +165,13 @@ memory than the SP has.
 
 To build the firmware, put `SP404MKII_APP1.bin` from Roland's 5.52 system
 program in `firmware/` and run `python3 image/make_image.py`. With
-`SP404MKII_APP0.bin` there too, `python3 release/make_zip.py` builds the
-release zip. `CLAUDE.md` explains how it all fits together.
+`SP404MKII_APP0.bin` there too, `python3 release/make_patcher.py` builds the
+patcher. `CLAUDE.md` explains how it all fits together.
 
 ## Licence
 
-Tallfree's code is under the MIT licence in `LICENSE`. The release zips
-contain Roland's system program, which belongs to Roland.
+Tallfree's code is under the MIT licence in `LICENSE`. The patcher
+contains none of Roland's system program, which belongs to Roland.
 `TALLFREE.BIN` includes eSpeak NG, which is under the GNU General Public
 License, version 3 or later, so that file as a whole is under the GPL too; its
 source is this repository and the eSpeak NG submodule. Roland and SP-404

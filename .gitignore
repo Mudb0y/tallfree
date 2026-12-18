@@ -35,5 +35,5 @@ engine/sim/*/sim.raw
 engine/sim/*/sim_*.TXT
 engine/sim/*/sim_*.CFG
 
-# The release zip, built by release/make_zip.py
+# The patcher and the card zip, built by release/make_patcher.py and make_zip.py
 release/build/
